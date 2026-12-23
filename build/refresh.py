@@ -115,7 +115,17 @@ def clean(dates, O, H, L, C, V):
         d.append(dates[i]); o.append(oi); h.append(hi); l.append(li); c.append(ci); v.append(vi)
     return d, o, h, l, c, v
 
+def tail(d, o, h, l, c, v):
+    """Cut to the window actually shipped, before judging quality."""
+    if len(c) <= MAXBARS:
+        return d, o, h, l, c, v
+    return d[-MAXBARS:], o[-MAXBARS:], h[-MAXBARS:], l[-MAXBARS:], c[-MAXBARS:], v[-MAXBARS:]
+
 def quality(d, c, is_index=False):
+    # Judged on the bars that will be bundled, never on history that gets
+    # truncated away: several mirrors carry split-adjustment glitches from the
+    # mid-2000s, and rejecting a symbol for bars nobody will ever see loses
+    # perfectly good companies (JBM Auto was dropped for 2005 data).
     n = len(c)
     if n < MIN_BARS: return f'only {n} bars'
     if d[-1] < CUTOFF: return f'stale (last {d[-1]})'
@@ -165,6 +175,7 @@ def do_parquet(args):
     dates = [str(x)[:10] for x in t['Date']]
     d,o,h,l,c,v = clean(dates, t['Open'], t['High'], t['Low'], t['Close'], t['Volume'])
     if not c: return (key, None, 'no usable bars')
+    d,o,h,l,c,v = tail(d,o,h,l,c,v)
     q = quality(d, c)
     if q: return (key, None, q)
     return (key, write(key, 'equity', name, d,o,h,l,c,v), None)
@@ -175,6 +186,7 @@ def do_eod(args):
     if r is None: return (key, None, 'bad header')
     d,o,h,l,c,v = r
     if not c: return (key, None, 'no usable bars')
+    d,o,h,l,c,v = tail(d,o,h,l,c,v)
     q = quality(d, c, is_index=(kind == 'index'))
     if q: return (key, None, q)
     return (key, write(key, kind, name, d,o,h,l,c,v), None)
@@ -257,7 +269,7 @@ if __name__ == '__main__':
         if not os.path.exists(p): continue
         t = pq.read_table(p, columns=['Date','Open','High','Low','Close','Volume']).to_pydict()
         dates = [str(x)[:10] for x in t['Date']]
-        d,o,h,l,c,v = clean(dates, t['Open'], t['High'], t['Low'], t['Close'], t['Volume'])
+        d,o,h,l,c,v = tail(*clean(dates, t['Open'], t['High'], t['Low'], t['Close'], t['Volume']))
         if len(c) < MIN_BARS or d[-1] < CUTOFF: continue
         write(key, 'index', nm, d,o,h,l,c,v); nidx += 1
     print(f'indices refreshed from parquet: {nidx}')
