@@ -12,9 +12,25 @@ Not investment advice. An educational tool.
 
 A hosted page cannot fetch prices by itself, so the data is baked in at build
 time. [`.github/workflows/refresh.yml`](.github/workflows/refresh.yml) rebuilds
-it on GitHub's machines each weekday morning (02:03 UTC / 07:33 IST, Tue–Sat)
-and redeploys the site, so the page tracks the last completed session without
-anyone doing anything. You can also run it by hand from the **Actions** tab.
+it on GitHub's machines and redeploys the site, so the page tracks the last
+completed session without anyone doing anything. It runs twice each weekday:
+
+| When | Purpose |
+| --- | --- |
+| 19:20 IST (13:50 UTC), Mon–Fri | catches the session that closed at 15:30, from NSE's own publication |
+| 07:33 IST (02:03 UTC), Tue–Sat | safety net for days NSE refused an automated download, by which time the mirror has re-hosted it |
+
+You can also run it by hand from the **Actions** tab.
+
+`build/fetch_nse.sh` tries NSE directly first, because the mirror lags the
+close by about ten hours. NSE discourages automated downloads and sometimes
+refuses; when it does, the build simply uses the mirror on the next run, so a
+refusal costs freshness, never correctness. Every downloaded file must carry a
+real bhavcopy header and a plausible row count before it is allowed into the
+build, so a refusal page can never be mistaken for prices.
+
+A run that finds nothing newer than what is already deployed stops before
+rebuilding, so the scheduled runs are cheap on the days nothing has changed.
 
 Nothing here is ever intraday: no source publishes a session's closes until
 that session has finished.
@@ -45,6 +61,7 @@ js/app.js           UI, search wiring, the packed-series decoder
 js/symbols.js       symbol search and former-name aliases
 build/refresh.py    rebuilds data/ from the three mirrors
 build/stats.js      reruns the engine over every symbol for the footer's figures
+build/fetch_nse.sh  pulls recent sessions straight from NSE, ahead of the mirror
 build/verify.py     pre-deploy consistency check
 data/BUILD.json     build receipt: newest session, symbol counts, statistics
 ```

@@ -1,18 +1,21 @@
 name: Rebuild and deploy StockSeer
 
-# 02:03 UTC = 07:33 IST, Tue-Sat: the session that closed the previous weekday
-# has been published by then. Also runnable by hand from the Actions tab.
+# Twice a weekday. The evening run catches the session that just closed, using
+# NSE's own publication; the morning run is the safety net for the days NSE
+# refuses an automated download, by which time the mirror has re-hosted it.
+#   13:50 UTC = 19:20 IST, a few hours after the 15:30 IST close
+#   02:03 UTC = 07:33 IST, after the mirror's nightly re-host
 on:
   schedule:
+    - cron: '50 13 * * 1-5'
     - cron: '3 2 * * 2-6'
   workflow_dispatch:
   push:
     branches: [main]
-    # a prose edit should not spend 13 minutes rebuilding identical data
     paths-ignore: ['README.md', '**/*.md']
 
 permissions:
-  contents: write      # to commit data/BUILD.json, which keeps the schedule alive
+  contents: write
   pages: write
   id-token: write
 
@@ -23,26 +26,58 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+      newest: ${{ steps.check.outputs.newest }}
     steps:
       - uses: actions/checkout@v4
 
+      # The bhavcopy mirror decides whether there is anything new, so it is the
+      # only source needed before the gate below.
+      - name: Clone the bhavcopy mirror
+        run: git clone --depth 1 https://github.com/tilak999/NSE-Data-bank "$HOME/bhav"
+
+      - name: Fetch recent sessions directly from NSE
+        continue-on-error: true
+        run: bash build/fetch_nse.sh "$HOME/bhav/data" 7
+
+      - name: Anything new to build?
+        id: check
+        run: |
+          set -euo pipefail
+          newest=$(ls "$HOME"/bhav/data/sec_bhavdata_full_*.csv \
+            | sed 's#.*sec_bhavdata_full_##; s#\.csv$##' \
+            | awk '{print substr($0,5,4)"-"substr($0,3,2)"-"substr($0,1,2)}' \
+            | sort | tail -1)
+          have=$(python3 -c "import json;print(json.load(open('data/BUILD.json'))['newest'])" 2>/dev/null || echo 0000-00-00)
+          echo "newest available: $newest | already deployed: $have"
+          echo "newest=$newest" >> "$GITHUB_OUTPUT"
+          if [ "$newest" \> "$have" ]; then
+            echo "go=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=no"  >> "$GITHUB_OUTPUT"
+            echo "Nothing newer than what is already live - skipping the rebuild."
+          fi
+
       - uses: actions/setup-python@v5
+        if: steps.check.outputs.go == 'yes'
         with: { python-version: '3.12' }
       - uses: actions/setup-node@v4
+        if: steps.check.outputs.go == 'yes'
         with: { node-version: '20' }
-      - run: pip install --quiet pyarrow
+      - if: steps.check.outputs.go == 'yes'
+        run: pip install --quiet pyarrow
 
-      # Price sources. The bhavcopy mirror carries NSE's own daily report and
-      # decides whether there is anything new; the other two carry the
-      # split-adjusted ten-year history.
-      - name: Clone data mirrors
+      # Split-adjusted ten-year history. Only needed once there is a rebuild to do.
+      - name: Clone the history mirrors
+        if: steps.check.outputs.go == 'yes'
         run: |
           set -eux
-          git clone --depth 1 https://github.com/tilak999/NSE-Data-bank "$HOME/bhav"
           git clone --depth 1 https://github.com/aswinv90/indian-historical-stock-price "$HOME/hist"
           git clone --depth 1 https://github.com/BennyThadikaran/eod2_data "$HOME/eod2"
 
       - name: Rebuild the bundle
+        if: steps.check.outputs.go == 'yes'
         run: |
           set -eux
           mkdir -p site/data
@@ -55,6 +90,7 @@ jobs:
       # The footer quotes exact validation figures, so they are recomputed from
       # the bundle itself by running the real engine over every symbol.
       - name: Recompute validation statistics
+        if: steps.check.outputs.go == 'yes'
         run: |
           set -eux
           cd site
@@ -65,16 +101,19 @@ jobs:
           rm -f stats_*.json
 
       - name: Verify before deploying
+        if: steps.check.outputs.go == 'yes'
         run: python3 -I build/verify.py site
 
       - uses: actions/upload-pages-artifact@v3
+        if: steps.check.outputs.go == 'yes'
         with: { path: site }
 
-      # A tiny commit each time the data moves. It is the build receipt, and it
-      # also counts as repository activity: GitHub switches off scheduled
-      # workflows in a repo that has been quiet for 60 days, and deploying to
-      # Pages on its own does not count.
+      # A tiny commit each time the data moves. It is the build receipt, it is
+      # what the gate above reads next time, and it counts as repository
+      # activity: GitHub switches off scheduled workflows in a repo that has
+      # been quiet for 60 days, and deploying to Pages does not count.
       - name: Record the build
+        if: steps.check.outputs.go == 'yes'
         run: |
           set -eux
           mkdir -p data
@@ -82,11 +121,13 @@ jobs:
           git config user.name  'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add data/BUILD.json
-          git diff --staged --quiet || git commit -m "data: $(python3 -c "import json;print(json.load(open('data/BUILD.json'))['newest'])")"
+          git diff --staged --quiet || git commit -m "data: ${{ steps.check.outputs.newest }}"
+          git pull --rebase --autostash origin main
           git push
 
   deploy:
     needs: build
+    if: needs.build.outputs.go == 'yes'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
