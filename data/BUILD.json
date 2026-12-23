@@ -1,0 +1,22 @@
+{
+ "newest": "2026-12-22",
+ "built": "2026-12-23T12:16+00:00",
+ "symbols": 3649,
+ "atNewest": 3367,
+ "rejected": 173,
+ "kinds": {
+  "index": 150,
+  "equity": 2597,
+  "sme": 547,
+  "etf": 355
+ },
+ "stats": {
+  "analysed": 3649,
+  "validated": 2835,
+  "tooShort": 814,
+  "meanAuc": 0.5163,
+  "meanBars": 1367,
+  "significant": 998,
+  "expectedByChance": 284
+ }
+}
