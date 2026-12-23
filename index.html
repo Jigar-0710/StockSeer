@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>StockSeer — next-session outlook for NSE &amp; BSE</title>
+<meta name="claude:search" content="A stock analysis tool for Indian markets. Search 3,600+ NSE companies, SME listings, ETFs and indices by name or ticker, then run a full technical analysis: indicators, candlestick patterns, historical chart analogs and a next-session probability, over ten years of daily history. Its distinguishing feature is an honest validation block that walk-forward tests whether the signal has ever worked and shrinks the forecast back to a coin flip when it has not. Similar to a trading dashboard or equity research screener.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>StockSeer</h1>
+    <div class="sub">Next-session outlook for NSE stocks, SME listings, ETFs and
+      indices — ten years of real daily price history, current to the last completed session, technical analysis, historical
+      chart analogs, and an honest read on whether the signal has ever actually
+      worked.</div>
+  </header>
+
+  <section class="searchbar">
+    <input id="q" type="search" autocomplete="off" spellcheck="false" disabled
+           placeholder="Loading symbols…"
+           aria-label="Search for a stock or index">
+    <div id="results" class="results hide" role="listbox"></div>
+  </section>
+  <div class="chips" id="chips">
+    <button class="chip">RELIANCE</button><button class="chip">HDFCBANK</button>
+    <button class="chip">INFY</button><button class="chip">TCS</button>
+    <button class="chip">TMPV</button><button class="chip">SUNPHARMA</button>
+    <button class="chip">NIFTY</button><button class="chip">BANKNIFTY</button>
+    <button class="chip">SENSEX</button><button class="chip">INDIAVIX</button><button class="chip">TONBO</button>
+  </div>
+  <div class="dim" style="font-size:12.5px;margin-top:8px">
+    <span id="symcount">—</span> symbols · <span id="datameta">loading…</span>
+  </div>
+  <div id="stale" class="hide" style="margin-top:12px"></div>
+
+  <div id="changebar" class="hide" style="margin-top:18px">
+    <button class="btn ghost" id="changedata">&larr; Search another symbol</button>
+  </div>
+
+  <details id="loadsec" style="margin-top:20px">
+    <summary class="mut" style="cursor:pointer;font-size:13.5px">
+      Analyse your own data instead (CSV)
+    </summary>
+    <div class="panel" style="margin-top:10px">
+      <div id="drop" class="drop">
+        <b>Drop a CSV here</b> — or
+        <label class="mono" style="color:var(--accent);cursor:pointer;text-decoration:underline">
+          choose a file<input id="file" type="file" accept=".csv,.txt" hidden>
+        </label><br>
+        <span class="dim">Needs a header row with date, open, high, low, close
+          (volume optional). Yahoo Finance and NSE exports both work as-is.</span>
+      </div>
+    </div>
+  </details>
+
+  <section id="report" class="hide" style="margin-top:26px"></section>
+
+  <footer>
+    <b>Not investment advice.</b> An educational tool.
+    <br><br>
+    <b>What the numbers actually say.</b> Run across all <span id="st-symbols">—</span>
+    symbols bundled here, the mean out-of-sample AUC is <b><span id="st-auc">—</span></b> —
+    a hair above a coin flip, on a mean of <span id="st-bars">—</span> out-of-sample
+    sessions per symbol. <span id="st-sig">—</span> of the <span id="st-nval">—</span>
+    symbols with enough history to validate clear the p&nbsp;&le;&nbsp;0.10 bar, where
+    roughly <span id="st-exp">—</span> would clear it by chance alone. That ratio is the
+    one genuinely encouraging number on this page, and it still deserves suspicion: the
+    p-values are not corrected for multiple testing, and the underlying data is
+    survivorship-biased — delisted companies drop out of the upstream mirrors after a
+    year, so the ten-year histories here belong disproportionately to firms that survived
+    ten years. Most symbols still come back “no measurable edge”, and that is the tool
+    working, not failing. A further <span id="st-short">—</span> symbols — recent listings
+    and thin SME counters — have too little history to validate at all, and say so instead
+    of guessing. Backtests flatter too: no slippage, no market impact, perfect fills at the
+    close.
+    <span class="dim">These figures are recomputed from the bundled data on every
+    rebuild by running the same engine over every symbol, so they cannot drift away from
+    what the page actually holds.</span>
+    <br><br>
+    <b>Data.</b> Up to 2,500 daily sessions (about ten years) per symbol:
+    <span id="st-eq">—</span> NSE stocks, <span id="st-sme">—</span> NSE Emerge SME
+    listings, <span id="st-etf">—</span> exchange-traded funds and
+    <span id="st-idx">—</span> indices, including the BSE Sensex and India VIX. History
+    comes from the open
+    <a href="https://github.com/aswinv90/indian-historical-stock-price" rel="noopener">indian-historical-stock-price</a>
+    and <a href="https://github.com/BennyThadikaran/eod2_data" rel="noopener">eod2_data</a>
+    mirrors, which adjust for splits and bonuses; the most recent sessions come from NSE's
+    own daily full bhavcopy (<span class="mono">sec_bhavdata_full</span>), mirrored at
+    <a href="https://github.com/tilak999/NSE-Data-bank" rel="noopener">NSE-Data-bank</a>,
+    using NSE's official CLOSE_PRICE rather than the last traded price. Company names come
+    from NSE's own equity and SME lists. Every series is checked for staleness, broken
+    high/low bars, unexplained jumps, dead quotes and incomplete trailing bars;
+    <span id="st-rejected">—</span> candidate symbols were rejected on those grounds.
+    <br><br>
+    <b>How a recent bar gets in.</b> The bhavcopy is authoritative but not split-adjusted,
+    so a bar is accepted only when its PREV_CLOSE matches the close already held for the
+    session before it. That chain check doubles as a split detector: on the day a split
+    takes effect the chain breaks, the bar is refused, and the symbol waits for the
+    mirrors to republish an adjusted history rather than silently acquiring a cliff in its
+    chart.
+    <br><br>
+    <b>How current it is, honestly.</b> <span id="st-current">—</span> of the
+    <span id="st-symbols2">—</span> symbols here run through
+    <b><span id="st-newest">—</span></b>, the last completed session at the time of the
+    rebuild (<span id="st-built">—</span>). Indices are the exception: NSE publishes them
+    in a separate report that is not in the mirrors reachable from here, so they lag by a
+    few sessions. When you open any symbol that is behind the rest of the bundle, the page
+    says so above its numbers, rather than letting one date at the top stand for
+    everything. No source publishes a session's closes until that session has finished, so
+    nothing here can be intraday. A hosted page like this one cannot make network requests,
+    so prices are baked in at build time and only change when the page is rebuilt.
+    Everything runs in your browser; nothing is sent anywhere.
+    <br><br>
+    <b>Engine.</b> A browser port of a Python implementation, cross-checked against it on
+    identical data: indicators agree to machine precision, the analog engine exactly, and
+    the end probability to about four decimal places (the remainder is one optimiser
+    versus another). The walk-forward refit and the analog search were rewritten for the
+    ten-year series — warm-started model fits and bounded nearest-neighbour selection —
+    and verified to return bit-identical results to the earlier implementation.
+  </footer>
+
+</div>
+
+<script src="js/engine.js"></script>
+<script src="js/symbols.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/app.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

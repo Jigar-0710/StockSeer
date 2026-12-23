@@ -1,0 +1,94 @@
+name: Rebuild and deploy StockSeer
+
+# 02:03 UTC = 07:33 IST, Tue-Sat: the session that closed the previous weekday
+# has been published by then. Also runnable by hand from the Actions tab.
+on:
+  schedule:
+    - cron: '3 2 * * 2-6'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write      # to commit data/BUILD.json, which keeps the schedule alive
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: pip install --quiet pyarrow
+
+      # Price sources. The bhavcopy mirror carries NSE's own daily report and
+      # decides whether there is anything new; the other two carry the
+      # split-adjusted ten-year history.
+      - name: Clone data mirrors
+        run: |
+          set -eux
+          git clone --depth 1 https://github.com/tilak999/NSE-Data-bank "$HOME/bhav"
+          git clone --depth 1 https://github.com/aswinv90/indian-historical-stock-price "$HOME/hist"
+          git clone --depth 1 https://github.com/BennyThadikaran/eod2_data "$HOME/eod2"
+
+      - name: Rebuild the bundle
+        run: |
+          set -eux
+          mkdir -p site/data
+          cp index.html site/
+          cp -r js css site/
+          python3 -I build/refresh.py \
+            --hist "$HOME/hist" --eod2 "$HOME/eod2" --bhav "$HOME/bhav" \
+            --names build --out site --work /tmp/series
+
+      # The footer quotes exact validation figures, so they are recomputed from
+      # the bundle itself by running the real engine over every symbol.
+      - name: Recompute validation statistics
+        run: |
+          set -eux
+          cd site
+          node ../build/stats.js 0 2 /tmp/series ../js/engine.js &
+          node ../build/stats.js 1 2 /tmp/series ../js/engine.js &
+          wait
+          node ../build/stats.js merge data/BUILD.json
+          rm -f stats_*.json
+
+      - name: Verify before deploying
+        run: python3 -I build/verify.py site
+
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+
+      # A tiny commit each time the data moves. It is the build receipt, and it
+      # also counts as repository activity: GitHub switches off scheduled
+      # workflows in a repo that has been quiet for 60 days, and deploying to
+      # Pages on its own does not count.
+      - name: Record the build
+        run: |
+          set -eux
+          mkdir -p data
+          cp site/data/BUILD.json data/BUILD.json
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/BUILD.json
+          git diff --staged --quiet || git commit -m "data: $(python3 -c "import json;print(json.load(open('data/BUILD.json'))['newest'])")"
+          git push
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

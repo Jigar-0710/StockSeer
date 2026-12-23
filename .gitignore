@@ -1,0 +1,4 @@
+site/
+series/
+stats_*.json
+__pycache__/
