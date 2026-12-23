@@ -1,22 +1,22 @@
 {
- "newest": "2026-12-22",
- "built": "2026-12-23T12:46+00:00",
- "symbols": 3684,
- "atNewest": 3401,
- "rejected": 138,
+ "newest": "2026-12-23",
+ "built": "2026-12-23T13:09+00:00",
+ "symbols": 3683,
+ "atNewest": 3396,
+ "rejected": 139,
  "kinds": {
   "index": 150,
   "equity": 2632,
-  "sme": 547,
+  "sme": 546,
   "etf": 355
  },
  "stats": {
-  "analysed": 3684,
+  "analysed": 3683,
   "validated": 2870,
-  "tooShort": 814,
+  "tooShort": 813,
   "meanAuc": 0.5163,
   "meanBars": 1375,
-  "significant": 1008,
+  "significant": 1003,
   "expectedByChance": 287
  }
 }
