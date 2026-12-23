@@ -8,6 +8,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # a prose edit should not spend 13 minutes rebuilding identical data
+    paths-ignore: ['README.md', '**/*.md']
 
 permissions:
   contents: write      # to commit data/BUILD.json, which keeps the schedule alive

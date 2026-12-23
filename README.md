@@ -4,7 +4,7 @@ Next-session outlook for NSE stocks, SME listings, ETFs and indices — ten year
 of real daily price history, technical analysis, historical chart analogs, and
 an honest read on whether the signal has ever actually worked.
 
-**Live site:** https://jigar-0710.github.io/stockseer/
+**Live site:** https://jigar-0710.github.io/StockSeer/
 
 Not investment advice. An educational tool.
 
