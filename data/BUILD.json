@@ -1,14 +1,15 @@
 {
  "newest": "2026-12-23",
- "built": "2026-12-24T07:15+00:00",
+ "built": "2026-12-24T09:02+00:00",
  "symbols": 3695,
  "atNewest": 3527,
  "rejected": 131,
+ "listedNoHistory": 51,
  "kinds": {
-  "index": 151,
   "equity": 2634,
   "sme": 551,
-  "etf": 359
+  "etf": 359,
+  "index": 151
  },
  "stats": {
   "analysed": 3695,
