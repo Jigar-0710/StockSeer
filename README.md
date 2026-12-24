@@ -32,8 +32,14 @@ build, so a refusal page can never be mistaken for prices.
 A run that finds nothing newer than what is already deployed stops before
 rebuilding, so the scheduled runs are cheap on the days nothing has changed.
 
-Nothing here is ever intraday: no source publishes a session's closes until
-that session has finished.
+Nothing in the bundled data is ever intraday: no source publishes a session's
+closes until that session has finished. For context, each symbol's report also
+shows a **live price**, fetched by your own browser from Yahoo Finance when the
+report opens. It is displayed only — it is deliberately kept out of the
+forecast, because the engine is fitted and validated on completed daily closes,
+and feeding it a half-finished session would make the number move about during
+the day while meaning less. If that request is blocked, nothing is shown and
+the page behaves exactly as before.
 
 ## Where the prices come from
 

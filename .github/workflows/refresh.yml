@@ -52,7 +52,14 @@ jobs:
           have=$(python3 -c "import json;print(json.load(open('data/BUILD.json'))['newest'])" 2>/dev/null || echo 0000-00-00)
           echo "newest available: $newest | already deployed: $have"
           echo "newest=$newest" >> "$GITHUB_OUTPUT"
-          if [ "$newest" \> "$have" ]; then
+          # The gate is about data, so it only applies to the scheduled runs.
+          # A push or a manual run is usually a change to the page or the
+          # engine, which still has to reach the site even when prices have
+          # not moved since the last deploy.
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "go=yes" >> "$GITHUB_OUTPUT"
+            echo "${{ github.event_name }} run: rebuilding regardless of price freshness."
+          elif [ "$newest" \> "$have" ]; then
             echo "go=yes" >> "$GITHUB_OUTPUT"
           else
             echo "go=no"  >> "$GITHUB_OUTPUT"
