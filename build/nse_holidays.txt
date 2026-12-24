@@ -1,0 +1,35 @@
+# NSE trading holidays, from the exchange's own circulars.
+#
+# Used to name the session a forecast is actually for. Without it the page says
+# "next session", which a reader naturally reads as "tomorrow" — and on the
+# evening of 24 Dec 2026 tomorrow was Christmas, with the next session three
+# days later. A wrong date is worse than no date, so when a date falls past
+# `covered-through` the page says "the next trading session" and names none.
+#
+# 2027 list: NSE circular NSE/CMTR/78111, dated 22 December 2026.
+# Diwali Laxmi Pujan 2027 holds a special Muhurat session; it is listed here
+# because it is not a normal session, which is what a forecast describes.
+#
+# covered-through: 2027-12-31
+
+2026-12-25  Christmas
+
+2027-01-26  Republic Day
+2027-03-06  Mahashivratri
+2027-03-10  Id-Ul-Fitr (Ramadan Eid)
+2027-03-22  Holi
+2027-03-26  Good Friday
+2027-04-14  Dr. Baba Saheb Ambedkar Jayanti
+2027-04-15  Shri Ram Navami
+2027-04-19  Shri Mahavir Jayanti
+2027-05-01  Maharashtra Day
+2027-05-17  Bakri Id
+2027-06-16  Muharram
+2027-08-15  Independence Day
+2027-09-04  Ganesh Chaturthi
+2027-10-02  Mahatma Gandhi Jayanti
+2027-10-09  Dussehra
+2027-10-29  Diwali Laxmi Pujan (Muhurat only)
+2027-10-30  Diwali-Balipratipada
+2027-11-14  Prakash Gurpurb Sri Guru Nanak Dev
+2027-12-25  Christmas

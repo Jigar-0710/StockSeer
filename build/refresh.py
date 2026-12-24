@@ -247,6 +247,38 @@ for f in sorted(os.listdir(EODD)):
 
 print(f'jobs: {len(jobs_pq)} mainboard parquet, {len(jobs_eod)} eod2 (sme/etf/index)')
 
+def read_calendar(names_dir):
+    """NSE trading holidays, so the page can name the session a forecast is for.
+
+    Shipped inside BUILD.json rather than as its own file: the page already
+    fetches BUILD.json, and a second request is one more thing to fail
+    silently. Returns empty when the list is missing or unmarked, and the page
+    then names no date rather than guessing one — a wrong date is worse than
+    none.
+    """
+    path = os.path.join(names_dir, 'nse_holidays.txt')
+    if not os.path.exists(path):
+        print('no holiday list; sessions will not be named')
+        return {}
+    days, through = [], None
+    for line in open(path):
+        line = line.strip()
+        if line.startswith('#'):
+            if 'covered-through:' in line:
+                through = line.split('covered-through:')[1].strip()
+            continue
+        if line[:4].isdigit():
+            days.append(line.split()[0])
+    if not through:
+        print('holiday list has no covered-through marker; sessions will not be named')
+        return {}
+    left = [d for d in days if d >= datetime.date.today().isoformat()]
+    print(f'holidays: {len(days)} listed, {len(left)} ahead, covered through {through}')
+    if len(left) < 3:
+        print("WARNING: holiday list nearly exhausted - add next year's circular")
+    return {'holidays': sorted(days), 'holidaysThrough': through}
+
+
 if __name__ == '__main__':
     res = []
     with ProcessPoolExecutor(max_workers=2) as ex:
@@ -428,6 +460,7 @@ if __name__ == '__main__':
     json.dump({'newest': modal, 'built': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='minutes'),
                'symbols': len(meta), 'atNewest': tally[modal], 'rejected': REJECTED,
                'listedNoHistory': len(listed),
+               **read_calendar(A.names),
                'kinds': dict(collections.Counter(m['kind'] for m in meta))},
               open(os.path.join(A.out, 'data', 'BUILD.json'), 'w'), indent=1)
     total = sum(sizes.values())

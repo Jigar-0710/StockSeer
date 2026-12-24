@@ -77,6 +77,25 @@ stored history ends before today, the page also says which sessions are missing
 from the series the indicators were computed over, rather than letting a spliced
 bar make a stale symbol look current.
 
+**Saying it in words.** Each report opens with a plain-English line: what it
+concluded, for which dated session, and — when the headline and the track
+record disagree — that they disagree. The jargon stays underneath for anyone
+who wants it, but nobody should have to know what a Brier score is to learn
+that a forecast is a coin flip.
+
+**Naming the session.** "Next session" reads as "tomorrow", which on the
+evening of 24 December 2026 was Christmas, with the next session three days
+later. `build/nse_holidays.txt` carries the exchange's own circulars; the page
+names the date when that list can vouch for it and stays vague when it cannot,
+because a confidently wrong date is worse than a vague true one. The build
+warns when the list is nearly exhausted.
+
+**Conviction is measured from the base rate, not from 50%.** For a stock that
+rises on 45.7% of days, 50% is not neutral — 45.7% is. A forecast of 44.1%
+scored a 5.9-point edge against 50% and was labelled "moderate"; against the
+base rate it is 1.6 points, which is "very low", and that is what it is worth.
+The old measure flattered every symbol whose base rate sat far from even.
+
 Historically the live price was for context only. It is deliberately kept out of the
 forecast: the engine is fitted and validated on completed daily closes, and
 feeding it a half-finished session would make the number move about during the

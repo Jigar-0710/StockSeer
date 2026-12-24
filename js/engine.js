@@ -944,8 +944,16 @@
     const s = Math.max(0, Math.min(1, skill));
     return sigmoid(logit(baseRate) + s * (logit(p) - logit(baseRate)));
   }
-  function convictionLabel(p, skill, aucP, nTest) {
-    const edge = Math.abs(p - 0.5);
+  /* Conviction is measured against the symbol's OWN base rate, not against
+   * 50%. For a stock that rises on 45.7% of days, 50% is not the neutral
+   * point — 45.7% is, and a forecast of 44.1% is saying almost nothing beyond
+   * "this one usually drifts down". Measured from 50% that same forecast
+   * scored a 5.9-point edge and earned a "moderate" label; measured from the
+   * base rate it is 1.6 points, which is what it is actually worth. The old
+   * way systematically flattered every symbol whose base rate sits far from
+   * even. */
+  function convictionLabel(p, skill, aucP, nTest, baseRate) {
+    const edge = Math.abs(p - (isF(baseRate) ? baseRate : 0.5));
     if (nTest && nTest < 120) return "none (too little out-of-sample history to judge)";
     if (isF(aucP) && aucP > 0.10) return "none (edge not distinguishable from chance)";
     if (skill <= 0.005 || edge < 0.005) return "none (no measurable edge)";
@@ -1018,7 +1026,8 @@
     const lastClose = last(d.close);
     const drift = (pFinal - 0.5) * 2 * sigma * 0.5;
 
-    const conviction = convictionLabel(pFinal, skill, back ? back.aucP : nan, back ? back.n : 0);
+    const conviction = convictionLabel(pFinal, skill, back ? back.aucP : nan,
+                                       back ? back.n : 0, baseRate);
     const direction = conviction.startsWith("none") ? "flat / no tradeable edge"
       : pFinal > 0.51 ? "up" : pFinal < 0.49 ? "down" : "flat / no clear edge";
 

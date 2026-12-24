@@ -461,11 +461,86 @@
         model was fitted and tested in.</span>` + gap;
   }
 
+  /* ------------------------------------------------- naming the session */
+  /* "Next session" reads as "tomorrow", and on the evening of 24 December
+   * tomorrow was Christmas and the next session three days away. Name the
+   * date when the shipped calendar can vouch for it, and say nothing when it
+   * cannot — a confidently wrong date is worse than a vague true one. */
+  const SESSION_FMT = { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" };
+
+  function nextSessionISO(fromISO) {
+    if (!state.holidays || !state.holidaysThrough || !fromISO) return null;
+    const d = new Date(fromISO + "T00:00:00Z");
+    if (isNaN(d)) return null;
+    for (let i = 0; i < 15; i++) {
+      d.setUTCDate(d.getUTCDate() + 1);
+      const iso = d.toISOString().slice(0, 10);
+      if (iso > state.holidaysThrough) return null;      // past what we can vouch for
+      const dow = d.getUTCDay();
+      if (dow === 0 || dow === 6) continue;
+      if (state.holidays.indexOf(iso) !== -1) continue;
+      return iso;
+    }
+    return null;
+  }
+
+  const sessionName = iso =>
+    new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", SESSION_FMT);
+
+  /* ------------------------------------------------ the plain-English line */
+  /* Everything below this line on the page is accurate and nearly unreadable
+   * unless you already know what AUC and a Brier score are. This says the same
+   * thing in ordinary words, including the part where the headline and the
+   * track record disagree. */
+  function plainVerdict(a, when) {
+    const b = a.backtest;
+    const p = a.pUp, base = a.baseRate;
+    if (!b) return `<b>In plain English:</b> there is not enough history here to test
+      whether anything on this page predicts ${esc(when)}. Read the chart, not the
+      probability.`;
+
+    const gap = Math.abs(p - base) * 100;
+    const none = a.conviction.startsWith("none");
+    const majority = Math.max(b.baseRate, 1 - b.baseRate);
+
+    const out = [none
+      ? `<b>In plain English:</b> this has no usable signal for ${esc(when)}. It puts the
+         chance of a rise at ${pct(p)}, against the ${pct(base)} this symbol manages
+         anyway — a gap of ${gap.toFixed(1)} points, which the tests below cannot
+         separate from luck. Treat it as a coin flip.`
+      : `<b>In plain English:</b> it leans
+         <b>${a.direction.startsWith("down") ? "down" : "up"}</b> for ${esc(when)}:
+         a ${pct(p)} chance of a rise against this symbol's usual ${pct(base)},
+         a gap of ${gap.toFixed(1)} points. Confidence in that lean is
+         <b>${esc(a.conviction.split(" (")[0])}</b>.`];
+
+    const against = [];
+    if (isF(b.hitRate) && b.hitRate < majority)
+      against.push(`it called direction right ${pct(b.hitRate)} of the time, below the
+        ${pct(majority)} you get by always guessing the commoner direction`);
+    if (isF(b.brierSkillCal) && b.brierSkillCal < 0)
+      against.push(`its probabilities scored slightly worse than just quoting the base
+        rate every day`);
+    if (b.strategy && isF(b.strategy.cagr) && isF(b.strategy.bhCagr)
+        && b.strategy.cagr < b.strategy.bhCagr)
+      against.push(`trading on it would have made ${sgn(b.strategy.cagr, 1)} a year against
+        ${sgn(b.strategy.bhCagr, 1)} for simply holding`);
+
+    if (against.length)
+      out.push(none
+        ? `The record underneath agrees: ${against.join("; ")}.`
+        : `But the record underneath disagrees with that lean: ${against.join("; ")}.
+           An ability to rank days without an ability to profit from them is usually noise.`);
+    return out.join(" ");
+  }
+
   function renderReport(a, d, label, kind) {
     const b = a.backtest;
     const tone = a.direction.startsWith("up") ? "up"
       : a.direction.startsWith("down") ? "down" : "flat";
     const lastDate = d.date[d.date.length - 1];
+    const nextISO = nextSessionISO(lastDate);
+    const when = nextISO ? sessionName(nextISO) : "the next session";
 
     let banner = kind === "uploaded"
       ? `<div class="note"><b>Your uploaded file.</b> Parsed
@@ -504,12 +579,15 @@
         AUC <b>${b.auc.toFixed(3)}</b> <span class="dim">(0.50 = coin flip)</span>,
         p = ${b.aucP < 1e-4 ? b.aucP.toExponential(2) : b.aucP.toFixed(4)} &rarr;
         <b class="${ok ? "up" : "down"}">${ok ? "edge is distinguishable from chance"
-          : "no edge beyond chance"}</b>.
+          : "no edge beyond chance"}</b>.<br>
+        <span class="mut">AUC is how well it sorts rising days from falling ones; p is the
+        chance of scoring that well while knowing nothing. The bar used here is p ≤ 0.10,
+        and it is not corrected for having tested thousands of symbols.</span>
       </div>
       <div class="cards">
         ${card("Hit rate", pct(b.hitRate), `vs ${pct(Math.max(b.baseRate, 1 - b.baseRate))} baseline`)}
         ${card("Brier (calibrated)", b.brierCal.toFixed(4),
-               `skill ${b.brierSkillCal >= 0 ? "+" : ""}${b.brierSkillCal.toFixed(4)}`)}
+               `vs base-rate guess ${b.brierSkillCal >= 0 ? "+" : ""}${b.brierSkillCal.toFixed(4)}`)}
         ${card("Signal CAGR", sgn(b.strategy.cagr, 1), `buy &amp; hold ${sgn(b.strategy.bhCagr, 1)}`)}
         ${card("Signal Sharpe", b.strategy.sharpe.toFixed(2), `B&amp;H ${b.strategy.bhSharpe.toFixed(2)}`)}
       </div>
@@ -553,8 +631,11 @@
       <div id="livequote" class="note hide" style="margin-top:10px"></div>
       <div id="livetoggle" style="margin:8px 0 2px"></div>
 
+      <div class="note" style="margin:10px 0 2px">${plainVerdict(a, when)}</div>
+
       <div class="cards">
-        ${card("P(up next session)", `<span class="${tone}">${pct(a.pUp)}</span>`,
+        ${card(nextISO ? `P(up on ${esc(when)})` : "P(up next session)",
+               `<span class="${tone}">${pct(a.pUp)}</span>`,
                `base rate ${pct(a.baseRate)}`,
                `<div class="gauge"><i style="width:${(a.pUp * 100).toFixed(1)}%"></i></div>`)}
         ${card("Direction", `<span class="${tone}">${esc(a.direction.split(" /")[0])}</span>`,
@@ -707,6 +788,8 @@
     put("st-etf", N(k.etf)); put("st-idx", N(k.index));
     put("st-rejected", b.rejected !== undefined ? N(b.rejected) : null);
     put("st-current", b.atNewest !== undefined ? N(b.atNewest) : null);
+    state.holidays = Array.isArray(b.holidays) ? b.holidays : null;
+    state.holidaysThrough = b.holidaysThrough || null;
     put("st-newest", b.newest);
     put("st-built", b.built ? String(b.built).slice(0, 10) : null);
   }).catch(() => {});
