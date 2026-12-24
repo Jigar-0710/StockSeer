@@ -263,53 +263,42 @@
   }
 
   /* ---------------------------------------------------------- live price */
-  /* Fetched by the viewer's own browser straight from Yahoo Finance, and
-   * deliberately kept OUT of the forecast. The engine is fitted and validated
-   * on completed daily closes; splicing a half-finished session into it would
-   * make the number move about during the day while meaning less, and would
-   * invalidate the out-of-sample test the page reports. So this is shown for
-   * context only. If the request is blocked, or the symbol is not carried
-   * there, nothing appears and the page is exactly as it was. */
-  const YAHOO_INDEX = { NIFTY: "^NSEI", BANKNIFTY: "^NSEBANK",
-                        SENSEX: "^BSESN", INDIAVIX: "^INDIAVIX" };
-  function yahooTicker(sym, symKind) {
-    if (symKind === "index") return YAHOO_INDEX[sym] || null;
-    if (/-SME$/.test(sym)) return null;
-    return sym + ".NS";
-  }
-  const istPart = (when, opts) =>
-    new Intl.DateTimeFormat("en-GB", Object.assign({ timeZone: "Asia/Kolkata" }, opts)).format(when);
-
+  /* Shown only if js/config.js carries an API key. Fetched by the viewer's own
+   * browser, and deliberately kept OUT of the forecast: the engine is fitted
+   * and validated on completed daily closes, so splicing in a session that has
+   * not closed would make the output move during the day while meaning less,
+   * and would invalidate the out-of-sample test the page reports. If the key
+   * is absent, the symbol is not carried, or the request is refused, nothing
+   * is shown and the page is exactly as it was. */
   async function liveQuote(sym, symKind, lastDate, lastClose) {
     const box = $("#livequote");
-    const tkr = yahooTicker(sym, symKind);
-    if (!box || !tkr) return;
+    const key = (window.SSConfig || {}).liveQuoteKey;
+    if (!box || !key || symKind === "index" || /-SME$/.test(sym)) return;
     try {
-      const r = await fetch("https://query1.finance.yahoo.com/v8/finance/chart/" +
-                            encodeURIComponent(tkr) + "?interval=1d&range=1d", { mode: "cors" });
+      const r = await fetch("https://api.twelvedata.com/quote?symbol=" +
+                            encodeURIComponent(sym) + "&exchange=NSE&apikey=" +
+                            encodeURIComponent(key));
       if (!r.ok) return;
-      const j = await r.json();
-      const meta = j && j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
-      const px = meta && meta.regularMarketPrice;
-      if (!isFinite(px)) return;
-      const when = new Date((meta.regularMarketTime || 0) * 1000);
-      const day = istPart(when, { year: "numeric", month: "2-digit", day: "2-digit" })
-                    .split("/").reverse().join("-");
-      const clock = istPart(when, { hour: "2-digit", minute: "2-digit", hour12: false });
-      const prev = isFinite(meta.chartPreviousClose) ? meta.chartPreviousClose : lastClose;
+      const q = await r.json();
+      const px = parseFloat(q && q.close);
+      if (!isF(px)) return;                       // includes the error payloads
+      const prev = isF(parseFloat(q.previous_close)) ? parseFloat(q.previous_close) : lastClose;
       const ch = prev ? px / prev - 1 : 0;
       const cls = ch > 0 ? "up" : ch < 0 ? "down" : "flat";
+      const open = q.is_market_open === true;
+      const stamp = q.datetime ? String(q.datetime) : "";
       box.innerHTML =
-        `<b>Live ${num(px)}</b> <span class="${cls}">${ch >= 0 ? "+" : ""}${(ch * 100).toFixed(2)}%</span>
-         <span class="mut">against the ${esc(day >= lastDate ? lastDate : day)} close of
-         ${num(prev)} — ${esc(day)} ${esc(clock)} IST, via Yahoo Finance, may be delayed.</span>` +
-        (day > lastDate
-          ? `<br><span class="mut">That session is still open, so it has no close yet. The
-             forecast below is computed from the ${esc(lastDate)} close, which is what the
-             engine was fitted and tested on.</span>`
+        `<b>${open ? "Live" : "Latest"} ${num(px)}</b>
+         <span class="${cls}">${ch >= 0 ? "+" : ""}${(ch * 100).toFixed(2)}%</span>
+         <span class="mut">against the previous close of ${num(prev)}${
+           stamp ? " — " + esc(stamp) : ""}, via Twelve Data.</span>` +
+        (open
+          ? `<br><span class="mut">Today's session is still open, so it has no close yet.
+             The forecast below is computed from the ${esc(lastDate)} close, which is what
+             the engine was fitted and tested on.</span>`
           : "");
       box.classList.remove("hide");
-    } catch (e) { /* blocked, offline, or not carried there: show nothing */ }
+    } catch (e) { /* refused, offline, or out of quota: show nothing */ }
   }
 
   function renderReport(a, d, label, kind) {
