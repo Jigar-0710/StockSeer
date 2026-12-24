@@ -33,13 +33,18 @@ A run that finds nothing newer than what is already deployed stops before
 rebuilding, so the scheduled runs are cheap on the days nothing has changed.
 
 Nothing in the bundled data is ever intraday: no source publishes a session's
-closes until that session has finished. For context, each symbol's report also
-shows a **live price**, fetched by your own browser from Yahoo Finance when the
-report opens. It is displayed only — it is deliberately kept out of the
-forecast, because the engine is fitted and validated on completed daily closes,
-and feeding it a half-finished session would make the number move about during
-the day while meaning less. If that request is blocked, nothing is shown and
-the page behaves exactly as before.
+closes until that session has finished. Each symbol's report also *attempts* a **live price**, fetched by your own
+browser from Yahoo Finance when the report opens. As of the last check this
+does not display, because Yahoo does not permit cross-origin browser requests
+from other sites, so the browser blocks it; the lookup fails silently and the
+page behaves exactly as if it were not there. The code is left in place because
+it costs nothing and would start working if that ever changes.
+
+Were it shown, it would be for context only. It is deliberately kept out of the
+forecast: the engine is fitted and validated on completed daily closes, and
+feeding it a half-finished session would make the number move about during the
+day while meaning less, and would invalidate the out-of-sample test the page
+reports.
 
 ## Where the prices come from
 
