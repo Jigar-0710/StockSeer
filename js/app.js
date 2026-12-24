@@ -297,8 +297,13 @@
     if (!box) return;
     box.classList.add("hide");
 
-    const relay = (window.SSConfig || {}).quoteRelay;
+    let relay = (window.SSConfig || {}).quoteRelay;
     if (!relay) return;                        // not configured: say nothing at all
+    /* Accept the address as people actually copy it. Cloudflare shows the host
+     * without a scheme, and a scheme-less string here would be read as a path
+     * on this site, producing a 404 that looks like a broken relay. */
+    relay = String(relay).trim().replace(/\/+$/, "");
+    if (!/^https?:\/\//i.test(relay)) relay = "https://" + relay.replace(/^\/+/, "");
     const tkr = liveTicker(sym, symKind);
     if (!tkr) return liveNote(box, symKind === "index"
       ? "no live feed is mapped for this index"
