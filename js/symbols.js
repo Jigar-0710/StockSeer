@@ -113,9 +113,11 @@
     const out = [];
     const qkey = query.toLowerCase().trim();
     const alias = ALIASES[qkey];
-    const emit = (e, s) => out.push({ symbol: e.key, name: e.name, kind: e.kind,
-                                      last: e.last, close: e.close, n: e.n,
-                                      s: e.s, score: s });
+    /* Carry the entry's own flags through: `nh` marks a symbol NSE lists
+     * but for which no history exists here yet, and the report needs both
+     * it and the listing date to explain itself. Rebuilding a partial
+     * object here is how those were silently lost before. */
+    const emit = (e, s) => out.push({ ...e, symbol: e.key, score: s });
     if (alias) {
       const hit = UNIVERSE.find(e => e.key === alias);
       if (hit) emit(hit, 1);

@@ -28,6 +28,7 @@ ap.add_argument('--hist', required=True, help='clone of aswinv90/indian-historic
 ap.add_argument('--eod2', required=True, help='clone of BennyThadikaran/eod2_data')
 ap.add_argument('--bhav', required=True, help='clone of tilak999/NSE-Data-bank')
 ap.add_argument('--names', required=True, help='directory holding sme_names.txt and extra_names.txt')
+ap.add_argument('--equities', default='', help="NSE's EQUITY_L.csv, for listings too new to have history")
 ap.add_argument('--out', required=True)
 ap.add_argument('--work', default=None, help='scratch dir for per-symbol series (default <out>/../series)')
 A = ap.parse_args()
@@ -394,13 +395,39 @@ if __name__ == '__main__':
                   separators=(',', ':'))
         for k in sh: sidx[k] = i
     for m in meta: m['s'] = sidx[m['key']]
-    meta.sort(key=lambda m: (m['kind'] != 'index', m['key']))
-    json.dump(meta, open(os.path.join(A.out, 'data', 'symbols.json'), 'w'), separators=(',', ':'))
+
+    # A company that listed this week has no completed sessions, so it cannot
+    # be forecast and never reaches `meta`. Returning nothing for it is still
+    # the wrong answer: the honest one is "listed, no history yet". These
+    # entries carry no series and no shard, and every count that describes the
+    # history excludes them.
+    listed = []
+    if A.equities and os.path.exists(A.equities):
+        have = {m['key'] for m in meta}
+        with open(A.equities, newline='', encoding='utf-8', errors='replace') as f:
+            for row in csv.DictReader(f):
+                r = {(k or '').strip().upper(): (v or '').strip() for k, v in row.items()}
+                sym = r.get('SYMBOL', '').upper()
+                if not sym or sym in have or r.get('SERIES') not in ('EQ', 'BE'):
+                    continue
+                iso = ''
+                try:
+                    iso = datetime.datetime.strptime(
+                        r.get('DATE OF LISTING', ''), '%d-%b-%Y').date().isoformat()
+                except ValueError:
+                    pass
+                listed.append({'key': sym, 'name': r.get('NAME OF COMPANY', sym),
+                               'kind': 'equity', 'n': 0, 'nh': 1, 'listed': iso})
+        print(f'listed with no usable history: {len(listed)}')
+
+    allsyms = sorted(meta + listed, key=lambda m: (m['kind'] != 'index', m['key']))
+    json.dump(allsyms, open(os.path.join(A.out, 'data', 'symbols.json'), 'w'), separators=(',', ':'))
 
     tally = collections.Counter(m['last'] for m in meta)
     modal = tally.most_common(1)[0][0]
     json.dump({'newest': modal, 'built': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='minutes'),
                'symbols': len(meta), 'atNewest': tally[modal], 'rejected': REJECTED,
+               'listedNoHistory': len(listed),
                'kinds': dict(collections.Counter(m['kind'] for m in meta))},
               open(os.path.join(A.out, 'data', 'BUILD.json'), 'w'), indent=1)
     total = sum(sizes.values())

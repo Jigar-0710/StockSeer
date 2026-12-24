@@ -18,16 +18,22 @@ try:
     syms = json.load(open(os.path.join(d, 'symbols.json')))
 except Exception as e:
     print('symbols.json unreadable:', e); sys.exit(1)
-if len(syms) < 3000:
-    fail.append(f'only {len(syms)} symbols; expected at least 3000')
+# Entries flagged `nh` are symbols NSE lists that have no usable history here
+# yet. They carry no series and no shard, so every check about the history has
+# to be made against the rest.
+hist = [m for m in syms if not m.get('nh')]
+if len(hist) < 3000:
+    fail.append(f'only {len(hist)} symbols with history; expected at least 3000')
+if any('s' not in m for m in hist):
+    fail.append('some symbols with history carry no shard index')
 
 try:
     b = json.load(open(os.path.join(d, 'BUILD.json')))
 except Exception as e:
     print('BUILD.json unreadable:', e); sys.exit(1)
 st = b.get('stats', {})
-if st.get('analysed') != len(syms):
-    fail.append(f"stats cover {st.get('analysed')} symbols but the bundle has {len(syms)}")
+if st.get('analysed') != len(hist):
+    fail.append(f"stats cover {st.get('analysed')} symbols but the bundle has {len(hist)} with history")
 if not (0.4 <= float(st.get('meanAuc', 0)) <= 0.6):
     fail.append(f"mean AUC {st.get('meanAuc')} is outside a believable range")
 if not b.get('newest'):
@@ -35,7 +41,7 @@ if not b.get('newest'):
 
 # every symbol must be inside the shard its index names, or the page 404s on it
 cache, missing = {}, 0
-for m in syms:
+for m in hist:
     k = f"s{m['s']:03d}.json"
     if k not in cache:
         try: cache[k] = json.load(open(os.path.join(d, k)))
@@ -49,5 +55,6 @@ if fail:
     print('REFUSING TO DEPLOY:')
     for f in fail: print('  -', f)
     sys.exit(1)
-print(f"ok: {len(syms)} symbols, newest {b['newest']}, "
+print(f"ok: {len(hist)} symbols with history "
+      f"(+{len(syms) - len(hist)} listed, no history yet), newest {b['newest']}, "
       f"{b.get('atNewest','?')} at that session, mean AUC {st.get('meanAuc')}")

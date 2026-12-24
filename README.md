@@ -32,8 +32,18 @@ build, so a refusal page can never be mistaken for prices.
 A run that finds nothing newer than what is already deployed stops before
 rebuilding, so the scheduled runs are cheap on the days nothing has changed.
 
-Nothing in the bundled data is ever intraday: no source publishes a session's
-closes until that session has finished.
+Nothing in the bundled *history* is ever intraday: no source publishes a
+session's closes until that session has finished.
+
+**Symbols with no history yet.** A company that lists this week has no completed
+sessions, so it cannot be forecast — about 40 are needed before an indicator
+means anything and roughly 290 before the walk-forward test can say whether a
+signal beats chance. Returning nothing for it is still the wrong answer, so
+NSE's own `EQUITY_L.csv` is read at build time and anything on it without a
+usable series is carried in the index as a searchable entry that shows a live
+price and says plainly that there is no history to forecast from. These entries
+hold no series and no shard, and are excluded from every count and every
+statistic that describes the history.
 
 Each symbol's report can additionally show a **live price**, fetched by your own
 browser when the report opens. This needs one piece of setup, for a reason worth
@@ -53,7 +63,21 @@ the price appears; leave that blank and nothing is fetched at all.
 Measured against Yahoo's own timestamp, the quote ran eight seconds behind real
 time, and its previous close agreed exactly with the close stored here.
 
-The live price is for context only. It is deliberately kept out of the
+By default the live bar is **spliced onto the end of the series** before the
+analysis runs, so the forecast is for the session *after* today rather than for
+today, which has already started. A toggle on each report switches back to
+completed closes only.
+
+Two honest costs come with that, both stated on the page itself. Today's bar is
+provisional — its close moves until 15:30 IST, so the probability drifts during
+the session. And the walk-forward validation underneath still measures
+completed sessions, which is the regime the model was fitted and tested in;
+including an unfinished bar is an extrapolation beyond it. Where a symbol's
+stored history ends before today, the page also says which sessions are missing
+from the series the indicators were computed over, rather than letting a spliced
+bar make a stale symbol look current.
+
+Historically the live price was for context only. It is deliberately kept out of the
 forecast: the engine is fitted and validated on completed daily closes, and
 feeding it a half-finished session would make the number move about during the
 day while meaning less, and would invalidate the out-of-sample test the page

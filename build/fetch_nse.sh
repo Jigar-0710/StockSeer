@@ -51,3 +51,23 @@ for i in $(seq 0 $((DAYS - 1))); do
   got=$((got + 1))
 done
 echo "fetched $got session(s) directly from NSE"
+
+# NSE's list of every listed security, used to surface companies that listed
+# too recently to have any history. Same cookie, same validation rule: a
+# refusal page must never be mistaken for a securities list.
+EQ_OUT="${3:-}"
+if [ -n "$EQ_OUT" ]; then
+  tmp="$TMP/EQUITY_L.csv"
+  code=$(curl -sS --max-time 90 -w '%{http_code}' -A "$UA" -b "$JAR" \
+         -H 'Accept: */*' -H 'Referer: https://www.nseindia.com/market-data/securities-available-for-trading' \
+         "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv" \
+         -o "$tmp" 2>/dev/null) || code=000
+  rows=$(wc -l < "$tmp" 2>/dev/null || echo 0)
+  if [ "$code" = "200" ] && head -1 "$tmp" | grep -q 'SYMBOL' \
+     && head -1 "$tmp" | grep -qi 'DATE OF LISTING' && [ "$rows" -gt 1000 ]; then
+    mv "$tmp" "$EQ_OUT"
+    echo "equity list fetched (${rows} lines)"
+  else
+    echo "equity list not available (HTTP $code, ${rows} lines) - new listings will be skipped"
+  fi
+fi

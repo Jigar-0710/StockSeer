@@ -101,11 +101,12 @@
     input.value = m.symbol;
     resBox.classList.add("hide");
     state.symbol = m.symbol; state.symKind = m.kind;
+    if (m.nh) { renderNoHistory(m); return; }
     if (state.loaded[m.symbol]) {
-      runAnalysis(state.loaded[m.symbol], `${m.symbol} — ${m.name}`, "real");
+      await openSeries(state.loaded[m.symbol], `${m.symbol} — ${m.name}`);
       return;
     }
-    busy(`Loading ${m.symbol} — ${m.n.toLocaleString()} sessions of daily history…`);
+    busy(`Loading ${m.symbol} — ${(m.n || 0).toLocaleString()} sessions of daily history…`);
     try {
       // Series are grouped into shards: an artifact may hold at most 512 files,
       // so one file per symbol would cap coverage at ~500. Each shard is about
@@ -118,7 +119,7 @@
       if (!packed) throw new Error("series missing from its shard");
       const d = unpack(packed);
       state.loaded[m.symbol] = d;
-      runAnalysis(d, `${m.symbol} — ${m.name}`, "real");
+      await openSeries(d, `${m.symbol} — ${m.name}`);
     } catch (err) {
       $("#report").innerHTML = `<div class="warn"><b>Could not load ${esc(m.symbol)}.</b><br>
         ${esc(err.message)}</div>`;
@@ -200,6 +201,7 @@
         const d = parseCSV(rd.result, file.name);
         const sym = file.name.replace(/\.(csv|txt)$/i, "").toUpperCase();
         state.loaded[sym] = d;
+        state.base = d; state.quote = null; state.useLive = false;
         runAnalysis(d, sym, "uploaded");
       } catch (err) {
         $("#drop").innerHTML = `<b class="down">Could not read that file.</b><br>
@@ -263,16 +265,20 @@
   }
 
   /* ---------------------------------------------------------- live price */
-  /* Shown only when js/config.js names a relay. The quote is deliberately kept
-   * OUT of the forecast: the engine is fitted and validated on completed daily
-   * closes, so splicing in a session that has not closed would make the output
-   * drift through the day while meaning less, and would invalidate the
-   * out-of-sample test reported below it.
+  /* The live quote is fetched by the viewer's own browser through the relay
+   * named in js/config.js, and can be spliced onto the end of the series as
+   * today's unfinished bar. That changes what the forecast is OF: without it
+   * the "next session" is the one already in progress, which is of little use
+   * once the day has started; with it the forecast is for the session after
+   * today.
    *
-   * When it cannot get a price it says why rather than rendering nothing. A
-   * feature that fails invisibly is indistinguishable from one that was never
-   * built, which is the wrong failure mode on a page whose whole purpose is
-   * not overstating what it knows. */
+   * The honest cost is stated on the page rather than buried here: the bar is
+   * provisional, so its close moves until 15:30 IST and the probability drifts
+   * with it, and the walk-forward validation underneath still describes
+   * completed sessions only. The toggle turns it off.
+   *
+   * When a quote cannot be had, the reason is shown. A feature that fails
+   * invisibly is indistinguishable from one that was never built. */
 
   const YAHOO_INDEX = {
     NIFTY: "^NSEI", BANKNIFTY: "^NSEBANK", SENSEX: "^BSESN", INDIAVIX: "^INDIAVIX",
@@ -284,79 +290,171 @@
     return sym + ".NS";
   }
 
-  function liveNote(box, why) {
-    box.innerHTML = `<span class="mut">No live price: ${esc(why)}. The forecast below
-      is unaffected — it is computed from completed daily closes.</span>`;
-    box.classList.remove("hide");
-  }
-
-  const IST = { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false };
-
-  async function liveQuote(sym, symKind, lastDate, lastClose) {
-    const box = $("#livequote");
-    if (!box) return;
-    box.classList.add("hide");
-
+  function relayBase() {
     let relay = (window.SSConfig || {}).quoteRelay;
-    if (!relay) return;                        // not configured: say nothing at all
-    /* Accept the address as people actually copy it. Cloudflare shows the host
-     * without a scheme, and a scheme-less string here would be read as a path
-     * on this site, producing a 404 that looks like a broken relay. */
+    if (!relay) return null;
+    /* Accept the address as people actually copy it: Cloudflare shows the host
+     * without a scheme, and a scheme-less string would be read as a path on
+     * this site, producing a 404 that looks like a broken relay. */
     relay = String(relay).trim().replace(/\/+$/, "");
     if (!/^https?:\/\//i.test(relay)) relay = "https://" + relay.replace(/^\/+/, "");
+    return relay;
+  }
+
+  const IST_HM = { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false };
+  const IST_YMD = new Intl.DateTimeFormat("en-CA",
+    { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
+
+  async function fetchQuote(sym, symKind) {
+    const relay = relayBase();
+    if (!relay) return null;                                   // not configured
     const tkr = liveTicker(sym, symKind);
-    if (!tkr) return liveNote(box, symKind === "index"
+    if (!tkr) return { ok: false, why: symKind === "index"
       ? "no live feed is mapped for this index"
-      : "SME counters are not quoted by the upstream feed");
+      : "SME counters are not quoted by the upstream feed" };
 
     let j;
     try {
-      const r = await fetch(relay + (relay.includes("?") ? "&" : "?") +
-                            "symbol=" + encodeURIComponent(tkr));
+      const r = await fetch(relay + "?symbol=" + encodeURIComponent(tkr));
       j = await r.json();
-      if (!r.ok) return liveNote(box, "the relay returned HTTP " + r.status +
-                                      (j && j.error ? " (" + String(j.error).slice(0, 60) + ")" : ""));
+      if (!r.ok) return { ok: false, why: "the relay returned HTTP " + r.status +
+        (j && j.error ? " (" + String(j.error).slice(0, 60) + ")" : "") };
     } catch (e) {
-      return liveNote(box, "the relay could not be reached (" +
-                           String((e && e.message) || e).slice(0, 80) + ")");
+      return { ok: false, why: "the relay could not be reached (" +
+                               String((e && e.message) || e).slice(0, 80) + ")" };
     }
 
-    const m = j && j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
+    const res = j && j.chart && j.chart.result && j.chart.result[0];
+    const m = res && res.meta;
     const px = parseFloat(m && m.regularMarketPrice);
-    if (!isF(px)) return liveNote(box, "the feed returned no price for this symbol");
+    if (!isF(px)) return { ok: false, why: "the feed returned no price for this symbol" };
 
-    const prev = isF(parseFloat(m.chartPreviousClose)) ? parseFloat(m.chartPreviousClose) : lastClose;
-    const ch = prev ? px / prev - 1 : 0;
-    const cls = ch > 0 ? "up" : ch < 0 ? "down" : "flat";
+    const q0 = (res.indicators && res.indicators.quote && res.indicators.quote[0]) || {};
+    const one = (arr, fb) => { const v = parseFloat(arr && arr[0]); return isF(v) ? v : fb; };
+    const meta = (k, fb) => { const v = parseFloat(m[k]); return isF(v) ? v : fb; };
+
+    const open = one(q0.open, px);
+    /* Keep the bar self-consistent. The engine reads high and low directly, and
+     * a feed that lags its own last price by a tick can otherwise hand us a
+     * high below the close, which is not a shape any real bar has. */
+    const high = Math.max(one(q0.high, px), meta("regularMarketDayHigh", px), px, open);
+    const low  = Math.min(one(q0.low,  px), meta("regularMarketDayLow",  px), px, open);
+    const volume = one(q0.volume, meta("regularMarketVolume", 0));
 
     const t = parseFloat(m.regularMarketTime);
     const per = m.currentTradingPeriod && m.currentTradingPeriod.regular;
-    const open = isF(t) && per && t >= per.start && t < per.end;
-    const stamp = isF(t) ? new Date(t * 1000).toLocaleTimeString("en-GB", IST) + " IST" : "";
+    return {
+      ok: true, px, open, high, low, volume,
+      prev: meta("chartPreviousClose", NaN),
+      marketOpen: isF(t) && per && t >= per.start && t < per.end,
+      stamp: isF(t) ? new Date(t * 1000).toLocaleTimeString("en-GB", IST_HM) + " IST" : "",
+      date: isF(t) ? IST_YMD.format(new Date(t * 1000)) : null,
+    };
+  }
 
-    /* The feed's previous close and the close stored here describe the same
-     * session, so a disagreement is information: either the bundle is behind,
-     * or a corporate action has rebased one of them. Say so rather than
-     * quietly showing a percentage computed off a mismatched base. */
-    const drift = isF(prev) && isF(lastClose) && Math.abs(prev - lastClose) > 0.005 + 0.001 * lastClose;
+  /* Returns the same object when nothing was added, so callers can tell by
+   * identity whether the live bar is actually in the series being analysed. */
+  function appendLiveBar(d, q) {
+    if (!d || !q || !q.ok || !q.date) return d;
+    const n = d.date.length;
+    if (!n || q.date < d.date[n - 1]) return d;      // feed older than the history
+    const cut = q.date === d.date[n - 1] ? n - 1 : n;  // same session: replace it
+    const upto = arr => arr.slice(0, cut);
+    return {
+      date:   [...upto(d.date),   q.date],
+      open:   [...upto(d.open),   q.open],
+      high:   [...upto(d.high),   q.high],
+      low:    [...upto(d.low),    q.low],
+      close:  [...upto(d.close),  q.px],
+      volume: [...upto(d.volume), q.volume],
+    };
+  }
 
-    box.innerHTML =
-      `<b>${open ? "Live" : "Last traded"} ${num(px)}</b>
-       <span class="${cls}">${ch >= 0 ? "+" : ""}${(ch * 100).toFixed(2)}%</span>
-       <span class="mut">against the previous close of ${num(prev)}${
-         stamp ? " · " + esc(stamp) : ""}${open ? "" : " · market closed"}.</span>` +
-      (open
-        ? `<br><span class="mut">Today's session has not closed, so it has no close yet.
-           Everything below is computed from the ${esc(lastDate)} close, which is what the
-           engine was fitted and tested on.</span>`
-        : "") +
-      (drift
-        ? `<br><span class="mut">Note: the feed puts the previous close at ${num(prev)},
-           while the history here holds ${num(lastClose)} for ${esc(lastDate)}. The bundled
-           history is probably a session behind, or this symbol has had a corporate
-           action.</span>`
-        : "");
-    box.classList.remove("hide");
+  function activeSeries() {
+    const base = state.base;
+    if (state.kind !== "real" || !state.useLive) { state.liveApplied = false; return base; }
+    const ext = appendLiveBar(base, state.quote);
+    state.liveApplied = ext !== base;
+    return ext;
+  }
+
+  function rerun() {
+    runAnalysis(activeSeries(), state.label, state.kind);
+  }
+
+  async function openSeries(d, label) {
+    state.base = d; state.label = label; state.kind = "real";
+    busy(`${label} — fetching the live price…`);
+    state.quote = await fetchQuote(state.symbol, state.symKind);
+    if (state.useLive === undefined) state.useLive = true;
+    rerun();
+  }
+
+  /* A symbol NSE lists but for which no usable daily history exists here yet —
+   * a listing only days old. There is nothing to analyse, and saying so beats
+   * both a silent "not found" and a forecast built on three bars. */
+  function renderNoHistory(m) {
+    state.base = null; state.analysis = null; state.quote = null;
+    state.label = `${m.symbol} — ${m.name}`; state.kind = "nohistory";
+    showChooser(false);
+    $("#report").classList.remove("hide");
+    $("#report").innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:baseline;
+                  gap:12px;flex-wrap:wrap;margin-top:4px">
+        <h3 style="font-size:19px">${esc(m.symbol)} — ${esc(m.name)}</h3>
+        <span class="mut" style="font-size:13px">no completed sessions yet</span>
+      </div>
+      <div id="livequote" class="note hide" style="margin-top:10px"></div>
+      <div class="warn" style="margin-top:10px"><b>There is nothing to forecast from yet.</b><br>
+        ${m.listed ? `This listed on NSE on <b>${esc(m.listed)}</b>. ` : ""}A forecast here is
+        built from completed daily closes, and this symbol does not have enough of them.
+        About 40 sessions are needed before any indicator is meaningful, and roughly 290
+        before the walk-forward test below can say whether a signal beats chance — so for a
+        new listing that is a couple of months of trading, not a couple of days.
+        It will start accumulating history from its first full session onward.</div>
+      <div class="mut" style="margin-top:10px">Showing the live price only, which is
+        the one thing that is knowable about it today.</div>`;
+    liveInto(m.symbol, m.kind, null, NaN);
+  }
+
+  /* Used where there is no analysis to attach a quote to. */
+  async function liveInto(sym, symKind, lastDate, lastClose) {
+    const box = $("#livequote");
+    if (!box) return;
+    const q = await fetchQuote(sym, symKind);
+    box.innerHTML = renderQuote(q, lastDate, lastClose, false, null);
+    box.classList.toggle("hide", !box.innerHTML);
+  }
+
+  /* The quote line itself. `applied` says whether the bar is in the series the
+   * report was computed from, which changes what the sentence has to admit. */
+  function renderQuote(q, lastDate, lastClose, applied, baseLast) {
+    if (!q) return "";                                   // no relay configured
+    if (!q.ok) return `<span class="mut">No live price: ${esc(q.why)}. Everything
+      below is computed from completed daily closes.</span>`;
+
+    const prev = isF(q.prev) ? q.prev : lastClose;
+    const ch = prev ? q.px / prev - 1 : 0;
+    const cls = ch > 0 ? "up" : ch < 0 ? "down" : "flat";
+    const head = `<b>${q.marketOpen ? "Live" : "Last traded"} ${num(q.px)}</b>
+      <span class="${cls}">${ch >= 0 ? "+" : ""}${(ch * 100).toFixed(2)}%</span>
+      <span class="mut">against the previous close of ${num(prev)}${
+        q.stamp ? " · " + esc(q.stamp) : ""}${q.marketOpen ? "" : " · market closed"}.</span>`;
+
+    if (!applied) return head;
+
+    const gap = baseLast && q.date && baseLast < q.date
+      ? `<br><span class="mut">Note: this symbol's stored history ends ${esc(baseLast)}, so
+         any session between then and today is missing from the series the indicators were
+         computed over.</span>`
+      : "";
+    return head +
+      `<br><span class="mut"><b>Today's unfinished session is included below</b>, so the
+        forecast is for the next session <i>after</i> today rather than for today, which
+        has already started. Two things follow: today's close is provisional and moves
+        until 15:30 IST, so the probability drifts during the day; and the validation
+        further down still describes completed sessions only, which is the regime the
+        model was fitted and tested in.</span>` + gap;
   }
 
   function renderReport(a, d, label, kind) {
@@ -372,14 +470,19 @@
     // mirror that updates daily, SME listings, ETFs and most indices from one
     // that updates weekly. Saying "through <date>" once is not enough — if this
     // symbol lags the rest of the bundle, say so where the numbers are.
-    if (kind !== "uploaded" && state.newest && lastDate < state.newest) {
-      const miss = Math.round((Date.parse(state.newest) - Date.parse(lastDate)) / 86400000 * 5 / 7);
+    /* Judge staleness by the stored history, not by the series just analysed:
+     * splicing today's live bar onto a symbol whose bundle is a week behind
+     * would otherwise make it look perfectly current. */
+    const baseLast = (state.base && state.base.date.length)
+      ? state.base.date[state.base.date.length - 1] : lastDate;
+    if (kind !== "uploaded" && state.newest && baseLast < state.newest) {
+      const miss = Math.round((Date.parse(state.newest) - Date.parse(baseLast)) / 86400000 * 5 / 7);
       banner += `<div class="warn"><b>This symbol is about ${miss} session${miss === 1 ? "" : "s"}
-        behind the rest of the bundle.</b> Its last close is ${esc(lastDate)}; most
+        behind the rest of the bundle.</b> Its last close is ${esc(baseLast)}; most
         symbols here run to ${esc(state.newest)}. SME listings, ETFs, very recent
         listings and most indices come from a mirror that only refreshes weekly;
-        established NSE mainboard stocks come from one that updates daily. Everything below is computed from prices up to
-        ${esc(lastDate)}.</div>`;
+        established NSE mainboard stocks come from one that updates daily. Its stored
+        history runs to ${esc(baseLast)}.</div>`;
     }
 
     const warn = a.warnings.map(w => `<div class="warn">${esc(w)}</div>`).join("");
@@ -437,11 +540,14 @@
       <div style="display:flex;justify-content:space-between;align-items:baseline;
                   gap:12px;flex-wrap:wrap;margin-top:4px">
         <h3 style="font-size:19px">${esc(label)}</h3>
-        <span class="mut" style="font-size:13px">through ${esc(lastDate)} ·
-          last close <span class="mono">${num(a.lastClose)}</span> ·
+        <span class="mut" style="font-size:13px">through ${esc(lastDate)}${
+          state.liveApplied ? " <b>(today, still open)</b>" : ""} ·
+          last ${state.liveApplied ? "price" : "close"}
+          <span class="mono">${num(a.lastClose)}</span> ·
           ${d.close.length} sessions</span>
       </div>
       <div id="livequote" class="note hide" style="margin-top:10px"></div>
+      <div id="livetoggle" style="margin:8px 0 2px"></div>
 
       <div class="cards">
         ${card("P(up next session)", `<span class="${tone}">${pct(a.pUp)}</span>`,
@@ -538,9 +644,28 @@
     });
     if (an) CH.histogram($("#hist"), an.hits.map(h => h.next));
 
-    // asked for last, so a blocked or slow lookup never delays the report
-    if (kind === "real" && state.symbol)
-      liveQuote(state.symbol, state.symKind, lastDate, a.lastClose);
+    /* The quote was already fetched before the analysis ran, because whether it
+     * is included changes the numbers above. Nothing is requested here. */
+    if (kind === "real") {
+      const box = $("#livequote");
+      const html = renderQuote(state.quote, lastDate, a.lastClose,
+                               state.liveApplied, baseLast);
+      box.innerHTML = html;
+      box.classList.toggle("hide", !html);
+
+      const q = state.quote;
+      const canToggle = q && q.ok && appendLiveBar(state.base, q) !== state.base;
+      if (canToggle) {
+        const t = $("#livetoggle");
+        t.innerHTML = `<button class="btn ghost sm" id="livebtn">${
+          state.liveApplied ? "Use completed sessions only"
+                            : "Include today's unfinished session"}</button>`;
+        $("#livebtn").addEventListener("click", () => {
+          state.useLive = !state.liveApplied;
+          rerun();
+        });
+      }
+    }
   }
 
   function card(lbl, val, foot, extra = "", small = false) {
@@ -587,16 +712,23 @@
     // Use the most common last-session date, not the newest: a couple of
     // symbols run a session ahead and quoting those would overstate how
     // current the whole bundle is.
+    /* Symbols NSE lists but which have no usable history here yet are
+     * searchable, and must be kept out of every count that describes the
+     * history — including the modal-session tally, where a block of entries
+     * with no date at all could otherwise win the vote. */
+    const hist = list.filter(x => !x.nh);
+    const fresh = list.length - hist.length;
     const tally = {};
-    for (const x of list) tally[x.last] = (tally[x.last] || 0) + 1;
+    for (const x of hist) tally[x.last] = (tally[x.last] || 0) + 1;
     const last = Object.keys(tally).sort((a, b) => tally[b] - tally[a])[0];
     state.newest = last;   // the modal session: what "current" means here
-    const n = k => list.filter(x => x.kind === k).length;
+    const n = k => hist.filter(x => x.kind === k).length;
     const eq = n("equity"), sme = n("sme"), etf = n("etf"), ix = n("index");
-    $("#symcount").textContent = list.length.toLocaleString();
+    $("#symcount").textContent = hist.length.toLocaleString();
     $("#datameta").textContent =
-      `${eq.toLocaleString()} NSE stocks, ${sme} SME, ${etf} ETFs and ${ix} indices · ` +
-      `most prices through ${last}`;
+      `${eq.toLocaleString()} NSE stocks, ${sme} SME, ${etf} ETFs and ${ix} indices` +
+      (fresh ? `, plus ${fresh} just-listed with no history yet` : "") +
+      ` · most prices through ${last}`;
 
     // Staleness is measured against the viewer's own clock, so the warning
     // appears by itself as the snapshot ages — nobody has to remember to add it.

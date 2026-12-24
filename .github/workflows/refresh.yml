@@ -39,7 +39,7 @@ jobs:
 
       - name: Fetch recent sessions directly from NSE
         continue-on-error: true
-        run: bash build/fetch_nse.sh "$HOME/bhav/data" 7
+        run: bash build/fetch_nse.sh "$HOME/bhav/data" 7 "$HOME/EQUITY_L.csv"
 
       - name: Anything new to build?
         id: check
@@ -92,7 +92,8 @@ jobs:
           cp -r js css site/
           python3 -I build/refresh.py \
             --hist "$HOME/hist" --eod2 "$HOME/eod2" --bhav "$HOME/bhav" \
-            --names build --out site --work /tmp/series
+            --names build --out site --work /tmp/series \
+            --equities "$HOME/EQUITY_L.csv"
 
       # The footer quotes exact validation figures, so they are recomputed from
       # the bundle itself by running the real engine over every symbol.
