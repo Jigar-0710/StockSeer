@@ -542,6 +542,20 @@
     const nextISO = nextSessionISO(lastDate);
     const when = nextISO ? sessionName(nextISO) : "the next session";
 
+    /* A side is always named, because "flat" tells nobody which way the model
+     * actually leans, and the model always leans somewhere. How hard it leans
+     * is a separate fact, carried in the line underneath and in the colour:
+     * a side with no measurable edge is printed in the neutral tone so it
+     * cannot be mistaken for a call. */
+    const side = a.pUp > 0.5 ? "Up" : a.pUp < 0.5 ? "Down" : "Even";
+    const noEdge = a.conviction.startsWith("none");
+    const sideTone = noEdge ? "flat" : a.pUp > 0.5 ? "up" : a.pUp < 0.5 ? "down" : "flat";
+    const target = a.lastClose * (1 + a.expMovePct / 100);
+    const asPct = v => {
+      const r = (v / a.lastClose - 1) * 100;
+      return (r >= 0 ? "+" : "") + r.toFixed(2) + "%";
+    };
+
     let banner = kind === "uploaded"
       ? `<div class="note"><b>Your uploaded file.</b> Parsed
          ${d.close.length} sessions from the CSV.</div>` : "";
@@ -631,19 +645,35 @@
       <div id="livequote" class="note hide" style="margin-top:10px"></div>
       <div id="livetoggle" style="margin:8px 0 2px"></div>
 
-      <div class="note" style="margin:10px 0 2px">${plainVerdict(a, when)}</div>
+      <div class="note" style="margin:10px 0 2px">
+        <div style="margin-bottom:6px"><b>${esc(when === "the next session"
+          ? "Next session" : when)}:</b>
+          <b class="${sideTone}">${side}</b>
+          <span class="mut">(${pct(a.pUp)} up / ${pct(1 - a.pUp)} down)</span> ·
+          midpoint <span class="mono">${num(target)}</span>
+          (${a.expMovePct >= 0 ? "+" : ""}${a.expMovePct.toFixed(2)}%) ·
+          68% between <span class="mono">${num(a.band68[0])}</span> and
+          <span class="mono">${num(a.band68[1])}</span>
+          (${asPct(a.band68[0])} to ${asPct(a.band68[1])})${
+            noEdge ? ` · <b>coin flip</b>` : ` · ${esc(a.conviction)} confidence`}</div>
+        ${plainVerdict(a, when)}</div>
 
       <div class="cards">
         ${card(nextISO ? `P(up on ${esc(when)})` : "P(up next session)",
                `<span class="${tone}">${pct(a.pUp)}</span>`,
                `base rate ${pct(a.baseRate)}`,
                `<div class="gauge"><i style="width:${(a.pUp * 100).toFixed(1)}%"></i></div>`)}
-        ${card("Direction", `<span class="${tone}">${esc(a.direction.split(" /")[0])}</span>`,
-               esc(a.conviction))}
+        ${card("Direction", `<span class="${sideTone}">${side}</span>`,
+               `${pct(a.pUp)} up vs ${pct(1 - a.pUp)} down<br>${
+                 noEdge ? "<b>effectively a coin flip</b> — no measurable edge"
+                        : esc(a.conviction) + " confidence"}`)}
         ${card("Expected move", `${a.expMovePct >= 0 ? "+" : ""}${a.expMovePct.toFixed(2)}%`,
-               `1-day σ ${(a.sigma * 100).toFixed(2)}%`)}
+               `midpoint <span class="mono">${num(target)}</span><br>typical day ±${
+                 (a.sigma * 100).toFixed(2)}%`)}
         ${card("68% range", `${num(a.band68[0])}–${num(a.band68[1])}`,
-               `95%: ${num(a.band95[0])}–${num(a.band95[1])}`, "", true)}
+               `${asPct(a.band68[0])} to ${asPct(a.band68[1])}<br>
+                95%: <span class="mono">${num(a.band95[0])}–${num(a.band95[1])}</span>
+                (${asPct(a.band95[0])} to ${asPct(a.band95[1])})`, "", true)}
       </div>
 
       <h2>Price, moving averages and levels</h2>
