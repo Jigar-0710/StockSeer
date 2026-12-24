@@ -111,12 +111,16 @@
     says so above its numbers, rather than letting one date at the top stand for
     everything. No source publishes a session's closes until that session has finished, so
     the <i>history</i> here can never be intraday: it is baked in at build time and
-    changes only when the page is rebuilt. A live price can still be shown beside the
-    symbol, fetched by your own browser through a small relay, because Yahoo publishes
-    live NSE prices but does not let other sites read them directly. That price is
-    displayed only — it is never fed into the forecast, which is fitted and tested on
-    completed closes and would be invalidated by a session that has not finished.
-    Everything else runs in your browser; nothing about you is sent anywhere.
+    changes only when the page is rebuilt. A live price is fetched separately by your own
+    browser through a small relay, because Yahoo publishes live NSE prices but does not
+    let other sites read them directly. By default that price is spliced on as today's
+    unfinished bar before the analysis runs, so the forecast is for the session
+    <i>after</i> today rather than for a day already under way; a button on each report
+    switches back to completed closes only. The cost of including it is stated there and
+    is real: today's close is provisional until 15:30 IST, so the probability drifts
+    during the session, and the walk-forward validation still measures completed
+    sessions, which is the regime the model was fitted and tested in. Everything else
+    runs in your browser; nothing about you is sent anywhere.
     <br><br>
     <b>Engine.</b> A browser port of a Python implementation, cross-checked against it on
     identical data: indicators agree to machine precision, the analog engine exactly, and

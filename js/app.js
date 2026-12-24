@@ -740,15 +740,15 @@
       box.innerHTML = `<b>These prices are ${days} days old</b> — roughly
         ${sessions} trading session${sessions === 1 ? "" : "s"} behind. This is a
         fixed snapshot taken on ${esc(last)}, not a live feed: the history is
-        baked in at build time and only changes when the page is rebuilt.
-        Everything below is computed from prices up to that date. A live price,
-        where one is shown, sits beside the symbol and is never fed into the
-        forecast.`;
+        baked in at build time and only changes when the page is rebuilt. Where a
+        live price is available each report adds today's unfinished bar on top of
+        it and says so; the stored history itself still ends on that date.`;
       box.classList.remove("hide");
     } else {
       box.className = "note";
-      box.innerHTML = `History is a fixed snapshot through <b>${esc(last)}</b> and the
-        forecast is computed from it; any live price shown is separate from that.`;
+      box.innerHTML = `History is a fixed snapshot through <b>${esc(last)}</b>. Where a
+        live price is available it is added as today's unfinished bar, so each forecast is
+        for the session after today; each report says which it used.`;
       box.classList.remove("hide");
     }
 
