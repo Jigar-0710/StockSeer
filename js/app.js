@@ -263,63 +263,93 @@
   }
 
   /* ---------------------------------------------------------- live price */
-  /* Shown only if js/config.js carries an API key. Fetched by the viewer's own
-   * browser, and deliberately kept OUT of the forecast: the engine is fitted
-   * and validated on completed daily closes, so splicing in a session that has
-   * not closed would make the output move during the day while meaning less,
-   * and would invalidate the out-of-sample test the page reports.
+  /* Shown only when js/config.js names a relay. The quote is deliberately kept
+   * OUT of the forecast: the engine is fitted and validated on completed daily
+   * closes, so splicing in a session that has not closed would make the output
+   * drift through the day while meaning less, and would invalidate the
+   * out-of-sample test reported below it.
    *
-   * When it cannot get a price it says why, rather than rendering nothing. A
-   * feature that fails invisibly looks identical to one that was never built,
-   * which is worth avoiding on a page whose whole point is not overstating
-   * what it knows. */
-  function liveFail(box, why) {
+   * When it cannot get a price it says why rather than rendering nothing. A
+   * feature that fails invisibly is indistinguishable from one that was never
+   * built, which is the wrong failure mode on a page whose whole purpose is
+   * not overstating what it knows. */
+
+  const YAHOO_INDEX = {
+    NIFTY: "^NSEI", BANKNIFTY: "^NSEBANK", SENSEX: "^BSESN", INDIAVIX: "^INDIAVIX",
+  };
+
+  function liveTicker(sym, symKind) {
+    if (symKind === "index") return YAHOO_INDEX[sym] || null;
+    if (/-SME$/.test(sym)) return null;
+    return sym + ".NS";
+  }
+
+  function liveNote(box, why) {
     box.innerHTML = `<span class="mut">No live price: ${esc(why)}. The forecast below
       is unaffected — it is computed from completed daily closes.</span>`;
     box.classList.remove("hide");
   }
 
+  const IST = { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false };
+
   async function liveQuote(sym, symKind, lastDate, lastClose) {
     const box = $("#livequote");
     if (!box) return;
-    const key = (window.SSConfig || {}).liveQuoteKey;
     box.classList.add("hide");
-    if (!key) return;                                  // not configured: say nothing
-    if (symKind === "index") return liveFail(box, "indices are not covered");
-    if (/-SME$/.test(sym)) return liveFail(box, "SME counters are not covered");
 
-    let r;
+    const relay = (window.SSConfig || {}).quoteRelay;
+    if (!relay) return;                        // not configured: say nothing at all
+    const tkr = liveTicker(sym, symKind);
+    if (!tkr) return liveNote(box, symKind === "index"
+      ? "no live feed is mapped for this index"
+      : "SME counters are not quoted by the upstream feed");
+
+    let j;
     try {
-      r = await fetch("https://api.twelvedata.com/quote?symbol=" +
-                      encodeURIComponent(sym) + "&exchange=NSE&apikey=" +
-                      encodeURIComponent(key));
+      const r = await fetch(relay + (relay.includes("?") ? "&" : "?") +
+                            "symbol=" + encodeURIComponent(tkr));
+      j = await r.json();
+      if (!r.ok) return liveNote(box, "the relay returned HTTP " + r.status +
+                                      (j && j.error ? " (" + String(j.error).slice(0, 60) + ")" : ""));
     } catch (e) {
-      return liveFail(box, "the browser refused the request (" +
-                           String(e && e.message || e).slice(0, 80) + ")");
+      return liveNote(box, "the relay could not be reached (" +
+                           String((e && e.message) || e).slice(0, 80) + ")");
     }
-    let q;
-    try { q = await r.json(); } catch (e) { q = null; }
-    if (q && q.status === "error")                      // provider's own refusal, verbatim but escaped
-      return liveFail(box, "the data provider said: " + String(q.message || "").slice(0, 220));
-    if (!r.ok) return liveFail(box, "the provider returned HTTP " + r.status);
 
-    const px = parseFloat(q && q.close);
-    if (!isF(px)) return liveFail(box, "the provider returned no price for this symbol");
+    const m = j && j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
+    const px = parseFloat(m && m.regularMarketPrice);
+    if (!isF(px)) return liveNote(box, "the feed returned no price for this symbol");
 
-    const prev = isF(parseFloat(q.previous_close)) ? parseFloat(q.previous_close) : lastClose;
+    const prev = isF(parseFloat(m.chartPreviousClose)) ? parseFloat(m.chartPreviousClose) : lastClose;
     const ch = prev ? px / prev - 1 : 0;
     const cls = ch > 0 ? "up" : ch < 0 ? "down" : "flat";
-    const open = q.is_market_open === true;
-    const stamp = q.datetime ? String(q.datetime) : "";
+
+    const t = parseFloat(m.regularMarketTime);
+    const per = m.currentTradingPeriod && m.currentTradingPeriod.regular;
+    const open = isF(t) && per && t >= per.start && t < per.end;
+    const stamp = isF(t) ? new Date(t * 1000).toLocaleTimeString("en-GB", IST) + " IST" : "";
+
+    /* The feed's previous close and the close stored here describe the same
+     * session, so a disagreement is information: either the bundle is behind,
+     * or a corporate action has rebased one of them. Say so rather than
+     * quietly showing a percentage computed off a mismatched base. */
+    const drift = isF(prev) && isF(lastClose) && Math.abs(prev - lastClose) > 0.005 + 0.001 * lastClose;
+
     box.innerHTML =
-      `<b>${open ? "Live" : "Latest"} ${num(px)}</b>
+      `<b>${open ? "Live" : "Last traded"} ${num(px)}</b>
        <span class="${cls}">${ch >= 0 ? "+" : ""}${(ch * 100).toFixed(2)}%</span>
        <span class="mut">against the previous close of ${num(prev)}${
-         stamp ? " — as of " + esc(stamp) : ""}, via Twelve Data.</span>` +
+         stamp ? " · " + esc(stamp) : ""}${open ? "" : " · market closed"}.</span>` +
       (open
-        ? `<br><span class="mut">Today's session is still open, so it has no close yet.
-           The forecast below is computed from the ${esc(lastDate)} close, which is what
-           the engine was fitted and tested on.</span>`
+        ? `<br><span class="mut">Today's session has not closed, so it has no close yet.
+           Everything below is computed from the ${esc(lastDate)} close, which is what the
+           engine was fitted and tested on.</span>`
+        : "") +
+      (drift
+        ? `<br><span class="mut">Note: the feed puts the previous close at ${num(prev)},
+           while the history here holds ${num(lastClose)} for ${esc(lastDate)}. The bundled
+           history is probably a session behind, or this symbol has had a corporate
+           action.</span>`
         : "");
     box.classList.remove("hide");
   }
@@ -572,15 +602,16 @@
       box.className = "warn";
       box.innerHTML = `<b>These prices are ${days} days old</b> — roughly
         ${sessions} trading session${sessions === 1 ? "" : "s"} behind. This is a
-        fixed snapshot taken on ${esc(last)}, not a live feed: a hosted page like
-        this one is not allowed to make network requests, so the data is baked in
-        and only changes when the page is rebuilt. Everything below is computed
-        from prices up to that date.`;
+        fixed snapshot taken on ${esc(last)}, not a live feed: the history is
+        baked in at build time and only changes when the page is rebuilt.
+        Everything below is computed from prices up to that date. A live price,
+        where one is shown, sits beside the symbol and is never fed into the
+        forecast.`;
       box.classList.remove("hide");
     } else {
       box.className = "note";
-      box.innerHTML = `Prices are a fixed snapshot through <b>${esc(last)}</b>, not
-        a live feed — a hosted page cannot fetch data, so it is baked in.`;
+      box.innerHTML = `History is a fixed snapshot through <b>${esc(last)}</b> and the
+        forecast is computed from it; any live price shown is separate from that.`;
       box.classList.remove("hide");
     }
 

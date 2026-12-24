@@ -110,9 +110,13 @@
     few sessions. When you open any symbol that is behind the rest of the bundle, the page
     says so above its numbers, rather than letting one date at the top stand for
     everything. No source publishes a session's closes until that session has finished, so
-    nothing here can be intraday. A hosted page like this one cannot make network requests,
-    so prices are baked in at build time and only change when the page is rebuilt.
-    Everything runs in your browser; nothing is sent anywhere.
+    the <i>history</i> here can never be intraday: it is baked in at build time and
+    changes only when the page is rebuilt. A live price can still be shown beside the
+    symbol, fetched by your own browser through a small relay, because Yahoo publishes
+    live NSE prices but does not let other sites read them directly. That price is
+    displayed only — it is never fed into the forecast, which is fitted and tested on
+    completed closes and would be invalidated by a session that has not finished.
+    Everything else runs in your browser; nothing about you is sent anywhere.
     <br><br>
     <b>Engine.</b> A browser port of a Python implementation, cross-checked against it on
     identical data: indicators agree to machine precision, the analog engine exactly, and

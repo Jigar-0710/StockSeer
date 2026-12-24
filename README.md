@@ -33,14 +33,27 @@ A run that finds nothing newer than what is already deployed stops before
 rebuilding, so the scheduled runs are cheap on the days nothing has changed.
 
 Nothing in the bundled data is ever intraday: no source publishes a session's
-closes until that session has finished. Each symbol's report also *attempts* a **live price**, fetched by your own
-browser from Yahoo Finance when the report opens. As of the last check this
-does not display, because Yahoo does not permit cross-origin browser requests
-from other sites, so the browser blocks it; the lookup fails silently and the
-page behaves exactly as if it were not there. The code is left in place because
-it costs nothing and would start working if that ever changes.
+closes until that session has finished.
 
-Were it shown, it would be for context only. It is deliberately kept out of the
+Each symbol's report can additionally show a **live price**, fetched by your own
+browser when the report opens. This needs one piece of setup, for a reason worth
+stating plainly: Yahoo publishes live NSE prices for free and without an API key,
+but sends no CORS header, so a browser on another site is not permitted to read
+the response. Paid providers that do send the header put Indian exchanges behind
+a subscription — Twelve Data, for instance, serves NSE only from its $79/month
+Grow plan upward; its free tier covers US equities, forex and crypto only.
+
+The way around that is a relay: a few lines of code on Cloudflare's free plan
+that fetch the quote server-side, where the same-origin rule does not apply, and
+return it with the missing header. `relay/worker.js` is that code. It holds no
+secret, stores nothing, accepts only ticker-shaped input, and answers only this
+site's origin. Deploy it, put its address in `js/config.js` as `quoteRelay`, and
+the price appears; leave that blank and nothing is fetched at all.
+
+Measured against Yahoo's own timestamp, the quote ran eight seconds behind real
+time, and its previous close agreed exactly with the close stored here.
+
+The live price is for context only. It is deliberately kept out of the
 forecast: the engine is fitted and validated on completed daily closes, and
 feeding it a half-finished session would make the number move about during the
 day while meaning less, and would invalidate the out-of-sample test the page
