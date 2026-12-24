@@ -13,5 +13,5 @@
  * Nothing secret belongs in this file: it is served to every visitor.
  */
 window.SSConfig = {
-  quoteRelay: "",
+  quoteRelay: "stockseer-quotes.forwpo1234.workers.dev",
 };
