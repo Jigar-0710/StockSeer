@@ -90,6 +90,24 @@ jobs:
           mkdir -p site/data
           cp index.html site/
           cp -r js css site/
+
+          # Stamp this build into the copied assets. Without this the page asks
+          # for data/symbols.json?v=<constant> on every deploy forever, so a
+          # returning browser keeps yesterday's symbol list and a newly listed
+          # company simply cannot be found. The scripts and stylesheet get the
+          # same treatment, since a stale app.js is the same failure one layer up.
+          stamp=$(date -u +%Y%m%d%H%M%S)
+          sed -i "s|const BUILD = \"[^\"]*\"|const BUILD = \"$stamp\"|" site/js/app.js
+          sed -i -E "s|(src=\"js/[a-z]+\.js)\"|\1?v=$stamp\"|g; \
+                     s|(href=\"css/[a-z]+\.css)\"|\1?v=$stamp\"|g" site/index.html
+          # A silent sed no-op would reintroduce exactly the bug this prevents.
+          grep -q "const BUILD = \"$stamp\"" site/js/app.js \
+            || { echo "BUILD stamp did not apply"; exit 1; }
+          grep -q "js/app.js?v=$stamp" site/index.html \
+            || { echo "asset stamps did not apply"; exit 1; }
+          grep -q "css/app.css?v=$stamp" site/index.html \
+            || { echo "stylesheet stamp did not apply"; exit 1; }
+          echo "assets stamped $stamp"
           python3 -I build/refresh.py \
             --hist "$HOME/hist" --eod2 "$HOME/eod2" --bhav "$HOME/bhav" \
             --names build --out site --work /tmp/series \

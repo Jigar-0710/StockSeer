@@ -3,7 +3,11 @@
   "use strict";
   // Bumped on every rebuild and appended to every data request, so a browser
   // that cached the previous bundle cannot keep serving its older prices.
-  const BUILD = "202612230538";
+  /* Replaced with the real build timestamp by the deploy workflow. It is
+   * appended to every data request so a rebuild cannot be served from a
+   * stale cache. Left as a placeholder here precisely so that a build which
+   * fails to stamp it is caught rather than shipped. */
+  const BUILD = "dev";
   const E = window.SSEngine, S = window.SSSymbols, CH = window.SSChart;
   const $ = s => document.querySelector(s);
   const isF = Number.isFinite;
