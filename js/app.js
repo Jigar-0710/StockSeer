@@ -267,38 +267,61 @@
    * browser, and deliberately kept OUT of the forecast: the engine is fitted
    * and validated on completed daily closes, so splicing in a session that has
    * not closed would make the output move during the day while meaning less,
-   * and would invalidate the out-of-sample test the page reports. If the key
-   * is absent, the symbol is not carried, or the request is refused, nothing
-   * is shown and the page is exactly as it was. */
+   * and would invalidate the out-of-sample test the page reports.
+   *
+   * When it cannot get a price it says why, rather than rendering nothing. A
+   * feature that fails invisibly looks identical to one that was never built,
+   * which is worth avoiding on a page whose whole point is not overstating
+   * what it knows. */
+  function liveFail(box, why) {
+    box.innerHTML = `<span class="mut">No live price: ${esc(why)}. The forecast below
+      is unaffected — it is computed from completed daily closes.</span>`;
+    box.classList.remove("hide");
+  }
+
   async function liveQuote(sym, symKind, lastDate, lastClose) {
     const box = $("#livequote");
+    if (!box) return;
     const key = (window.SSConfig || {}).liveQuoteKey;
-    if (!box || !key || symKind === "index" || /-SME$/.test(sym)) return;
+    box.classList.add("hide");
+    if (!key) return;                                  // not configured: say nothing
+    if (symKind === "index") return liveFail(box, "indices are not covered");
+    if (/-SME$/.test(sym)) return liveFail(box, "SME counters are not covered");
+
+    let r;
     try {
-      const r = await fetch("https://api.twelvedata.com/quote?symbol=" +
-                            encodeURIComponent(sym) + "&exchange=NSE&apikey=" +
-                            encodeURIComponent(key));
-      if (!r.ok) return;
-      const q = await r.json();
-      const px = parseFloat(q && q.close);
-      if (!isF(px)) return;                       // includes the error payloads
-      const prev = isF(parseFloat(q.previous_close)) ? parseFloat(q.previous_close) : lastClose;
-      const ch = prev ? px / prev - 1 : 0;
-      const cls = ch > 0 ? "up" : ch < 0 ? "down" : "flat";
-      const open = q.is_market_open === true;
-      const stamp = q.datetime ? String(q.datetime) : "";
-      box.innerHTML =
-        `<b>${open ? "Live" : "Latest"} ${num(px)}</b>
-         <span class="${cls}">${ch >= 0 ? "+" : ""}${(ch * 100).toFixed(2)}%</span>
-         <span class="mut">against the previous close of ${num(prev)}${
-           stamp ? " — " + esc(stamp) : ""}, via Twelve Data.</span>` +
-        (open
-          ? `<br><span class="mut">Today's session is still open, so it has no close yet.
-             The forecast below is computed from the ${esc(lastDate)} close, which is what
-             the engine was fitted and tested on.</span>`
-          : "");
-      box.classList.remove("hide");
-    } catch (e) { /* refused, offline, or out of quota: show nothing */ }
+      r = await fetch("https://api.twelvedata.com/quote?symbol=" +
+                      encodeURIComponent(sym) + "&exchange=NSE&apikey=" +
+                      encodeURIComponent(key));
+    } catch (e) {
+      return liveFail(box, "the browser refused the request (" +
+                           String(e && e.message || e).slice(0, 80) + ")");
+    }
+    let q;
+    try { q = await r.json(); } catch (e) { q = null; }
+    if (q && q.status === "error")                      // provider's own refusal, verbatim but escaped
+      return liveFail(box, "the data provider said: " + String(q.message || "").slice(0, 220));
+    if (!r.ok) return liveFail(box, "the provider returned HTTP " + r.status);
+
+    const px = parseFloat(q && q.close);
+    if (!isF(px)) return liveFail(box, "the provider returned no price for this symbol");
+
+    const prev = isF(parseFloat(q.previous_close)) ? parseFloat(q.previous_close) : lastClose;
+    const ch = prev ? px / prev - 1 : 0;
+    const cls = ch > 0 ? "up" : ch < 0 ? "down" : "flat";
+    const open = q.is_market_open === true;
+    const stamp = q.datetime ? String(q.datetime) : "";
+    box.innerHTML =
+      `<b>${open ? "Live" : "Latest"} ${num(px)}</b>
+       <span class="${cls}">${ch >= 0 ? "+" : ""}${(ch * 100).toFixed(2)}%</span>
+       <span class="mut">against the previous close of ${num(prev)}${
+         stamp ? " — as of " + esc(stamp) : ""}, via Twelve Data.</span>` +
+      (open
+        ? `<br><span class="mut">Today's session is still open, so it has no close yet.
+           The forecast below is computed from the ${esc(lastDate)} close, which is what
+           the engine was fitted and tested on.</span>`
+        : "");
+    box.classList.remove("hide");
   }
 
   function renderReport(a, d, label, kind) {
