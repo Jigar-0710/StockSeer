@@ -9,5 +9,5 @@
  * key you do not mind being public, and never put a paid or private key here.
  */
 window.SSConfig = {
-  liveQuoteKey: "",
+  liveQuoteKey: "2978b442fe454a88b356c5a1a8dff3d7",
 };
