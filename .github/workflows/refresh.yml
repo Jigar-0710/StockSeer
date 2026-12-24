@@ -119,18 +119,41 @@ jobs:
       # what the gate above reads next time, and it counts as repository
       # activity: GitHub switches off scheduled workflows in a repo that has
       # been quiet for 60 days, and deploying to Pages does not count.
+      # This commit exists only to keep the scheduled workflow alive: GitHub
+      # disables schedules in a repository with no commits for 60 days, and a
+      # Pages deployment does not count as activity. It is bookkeeping, so it
+      # must never be the reason a good build fails to ship — hence
+      # continue-on-error. The site is deployed by the next job regardless.
       - name: Record the build
         if: steps.check.outputs.go == 'yes'
+        continue-on-error: true
         run: |
-          set -eux
-          mkdir -p data
-          cp site/data/BUILD.json data/BUILD.json
+          set -eu
           git config user.name  'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add data/BUILD.json
-          git diff --staged --quiet || git commit -m "data: ${{ steps.check.outputs.newest }}"
-          git pull --rebase --autostash origin main
-          git push
+          # BUILD.json is generated, never hand-edited, so a concurrent run's
+          # copy is not worth merging — rebasing it only produces a conflict
+          # over a file we are about to overwrite anyway. Rebuild the commit on
+          # top of whatever main currently is, and retry if it moves under us.
+          for attempt in 1 2 3; do
+            git fetch --quiet origin main
+            git checkout --quiet -B main origin/main
+            mkdir -p data
+            cp site/data/BUILD.json data/BUILD.json
+            git add data/BUILD.json
+            if git diff --staged --quiet; then
+              echo "BUILD.json is unchanged; nothing to record"
+              exit 0
+            fi
+            git commit --quiet -m "data: ${{ steps.check.outputs.newest }}"
+            if git push --quiet origin main; then
+              echo "recorded on attempt $attempt"
+              exit 0
+            fi
+            echo "main moved while pushing; retrying"
+          done
+          echo "could not record the build after 3 attempts" >&2
+          exit 1
 
   deploy:
     needs: build
