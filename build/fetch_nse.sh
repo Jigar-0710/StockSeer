@@ -58,16 +58,31 @@ echo "fetched $got session(s) directly from NSE"
 EQ_OUT="${3:-}"
 if [ -n "$EQ_OUT" ]; then
   tmp="$TMP/EQUITY_L.csv"
-  code=$(curl -sS --max-time 90 -w '%{http_code}' -A "$UA" -b "$JAR" \
-         -H 'Accept: */*' -H 'Referer: https://www.nseindia.com/market-data/securities-available-for-trading' \
-         "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv" \
-         -o "$tmp" 2>/dev/null) || code=000
-  rows=$(wc -l < "$tmp" 2>/dev/null || echo 0)
-  if [ "$code" = "200" ] && head -1 "$tmp" | grep -q 'SYMBOL' \
-     && head -1 "$tmp" | grep -qi 'DATE OF LISTING' && [ "$rows" -gt 1000 ]; then
-    mv "$tmp" "$EQ_OUT"
-    echo "equity list fetched (${rows} lines)"
-  else
-    echo "equity list not available (HTTP $code, ${rows} lines) - new listings will be skipped"
+  # NSE rate-limits, and two builds close together will see a 403. Retry a few
+  # times before giving up, because the cost of giving up is a feature quietly
+  # disappearing rather than an error anybody notices.
+  got_eq=no
+  for attempt in 1 2 3; do
+    code=$(curl -sS --max-time 90 -w '%{http_code}' -A "$UA" -b "$JAR" \
+           -H 'Accept: */*' -H 'Referer: https://www.nseindia.com/market-data/securities-available-for-trading' \
+           "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv" \
+           -o "$tmp" 2>/dev/null) || code=000
+    rows=$(wc -l < "$tmp" 2>/dev/null || echo 0)
+    if [ "$code" = "200" ] && head -1 "$tmp" | grep -q 'SYMBOL' \
+       && head -1 "$tmp" | grep -qi 'DATE OF LISTING' && [ "$rows" -gt 1000 ]; then
+      mv "$tmp" "$EQ_OUT"
+      echo "equity list fetched (${rows} lines) on attempt $attempt"
+      got_eq=yes
+      break
+    fi
+    echo "equity list attempt $attempt: HTTP $code, ${rows} lines"
+    sleep $((attempt * 20))
+  done
+  if [ "$got_eq" = "no" ]; then
+    if [ -s "$EQ_OUT" ]; then
+      echo "equity list unavailable; keeping the committed copy ($(wc -l < "$EQ_OUT") lines)"
+    else
+      echo "equity list unavailable and no committed copy - new listings will be skipped"
+    fi
   fi
 fi

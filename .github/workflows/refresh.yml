@@ -39,7 +39,7 @@ jobs:
 
       - name: Fetch recent sessions directly from NSE
         continue-on-error: true
-        run: bash build/fetch_nse.sh "$HOME/bhav/data" 7 "$HOME/EQUITY_L.csv"
+        run: bash build/fetch_nse.sh "$HOME/bhav/data" 7 build/EQUITY_L.csv
 
       - name: Anything new to build?
         id: check
@@ -111,7 +111,7 @@ jobs:
           python3 -I build/refresh.py \
             --hist "$HOME/hist" --eod2 "$HOME/eod2" --bhav "$HOME/bhav" \
             --names build --out site --work /tmp/series \
-            --equities "$HOME/EQUITY_L.csv"
+            --equities build/EQUITY_L.csv
 
       # The footer quotes exact validation figures, so they are recomputed from
       # the bundle itself by running the real engine over every symbol.
@@ -159,7 +159,7 @@ jobs:
             git checkout --quiet -B main origin/main
             mkdir -p data
             cp site/data/BUILD.json data/BUILD.json
-            git add data/BUILD.json
+            git add data/BUILD.json build/EQUITY_L.csv
             if git diff --staged --quiet; then
               echo "BUILD.json is unchanged; nothing to record"
               exit 0
