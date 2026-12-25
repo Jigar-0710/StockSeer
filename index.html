@@ -122,6 +122,16 @@
     sessions, which is the regime the model was fitted and tested in. Everything else
     runs in your browser; nothing about you is sent anywhere.
     <br><br>
+    <b>The hurdle, not just the edge.</b> A forecast is only worth acting on if it beats
+    what acting costs. Each report puts the expected move beside the round-trip cost of an
+    equity delivery trade — STT both ways, stamp duty, exchange and SEBI charges, GST —
+    which comes to roughly 0.22% before DP charges and before slippage. Most expected
+    moves here are a small fraction of that, and that is the practical reason most of
+    these forecasts are not tradable even where the statistics are mildly favourable. The
+    figure is set in <code>js/config.js</code>; raise it for smaller companies, where
+    slippage dwarfs every statutory charge. No cost is claimed for indices, which are not
+    directly tradable.
+    <br><br>
     <b>Engine.</b> A browser port of a Python implementation, cross-checked against it on
     identical data: indicators agree to machine precision, the analog engine exactly, and
     the end probability to about four decimal places (the remainder is one optimiser
