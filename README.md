@@ -77,6 +77,19 @@ stored history ends before today, the page also says which sessions are missing
 from the series the indicators were computed over, rather than letting a spliced
 bar make a stale symbol look current.
 
+**The hurdle beside the edge.** Each report shows the expected move next to what a
+round trip actually costs — about 0.22% for equity delivery once STT, stamp duty,
+exchange and SEBI charges and GST are counted, before DP charges and before
+slippage. On most symbols the expected move is a small fraction of that, so the
+report says plainly that acting on it loses money on average. This is usually the
+decisive fact, and the page used to omit it entirely: it reported an edge without
+reporting the bar that edge has to clear.
+
+**Volatility leads.** The cards now open with how much the symbol actually moves,
+because that is the part of the output with real predictive content — volatility
+clusters, direction at daily frequency mostly does not. Direction and probability
+are still there, one card along.
+
 **Saying it in words.** Each report opens with a plain-English line: what it
 concluded, for which dated session, and — when the headline and the track
 record disagree — that they disagree. The jargon stays underneath for anyone

@@ -556,6 +556,20 @@
       return (r >= 0 ? "+" : "") + r.toFixed(2) + "%";
     };
 
+    /* What it costs to act on the forecast. Without this the page reports an
+     * edge without reporting the hurdle that edge has to clear, which is how
+     * a 0.02% expectation can look like a reason to trade when the round trip
+     * costs ten times that. Indices are not directly tradable, so no figure
+     * is claimed for them. */
+    const costPct = Number((window.SSConfig || {}).costRoundTripPct);
+    const haveCost = isF(costPct) && costPct > 0 && state.symKind !== "index";
+    const edgeAbs = Math.abs(a.expMovePct);
+    const clears = haveCost && edgeAbs >= costPct;
+    const ratio = haveCost && edgeAbs > 0
+      ? (clears ? (edgeAbs / costPct).toFixed(1) + "× the round trip"
+                : "about 1/" + Math.round(costPct / edgeAbs) + " of the round trip")
+      : "";
+
     let banner = kind === "uploaded"
       ? `<div class="note"><b>Your uploaded file.</b> Parsed
          ${d.close.length} sessions from the CSV.</div>` : "";
@@ -655,25 +669,37 @@
           68% between <span class="mono">${num(a.band68[0])}</span> and
           <span class="mono">${num(a.band68[1])}</span>
           (${asPct(a.band68[0])} to ${asPct(a.band68[1])})${
-            noEdge ? ` · <b>coin flip</b>` : ` · ${esc(a.conviction)} confidence`}</div>
+            noEdge ? ` · <b>coin flip</b>` : ` · ${esc(a.conviction)} confidence`}${
+            haveCost && !clears
+              ? ` · <b>edge is ${esc(ratio)}</b>, so acting on it loses money on average`
+              : ""}</div>
         ${plainVerdict(a, when)}</div>
 
       <div class="cards">
-        ${card(nextISO ? `P(up on ${esc(when)})` : "P(up next session)",
-               `<span class="${tone}">${pct(a.pUp)}</span>`,
-               `base rate ${pct(a.baseRate)}`,
-               `<div class="gauge"><i style="width:${(a.pUp * 100).toFixed(1)}%"></i></div>`)}
-        ${card("Direction", `<span class="${sideTone}">${side}</span>`,
-               `${pct(a.pUp)} up vs ${pct(1 - a.pUp)} down<br>${
-                 noEdge ? "<b>effectively a coin flip</b> — no measurable edge"
-                        : esc(a.conviction) + " confidence"}`)}
-        ${card("Expected move", `${a.expMovePct >= 0 ? "+" : ""}${a.expMovePct.toFixed(2)}%`,
-               `midpoint <span class="mono">${num(target)}</span><br>typical day ±${
-                 (a.sigma * 100).toFixed(2)}%`)}
+        ${card("Typical daily move", `±${(a.sigma * 100).toFixed(2)}%`,
+               `≈ ±<span class="mono">${num(a.lastClose * a.sigma)}</span> a day<br>
+                blended from four volatility estimates`)}
         ${card("68% range", `${num(a.band68[0])}–${num(a.band68[1])}`,
                `${asPct(a.band68[0])} to ${asPct(a.band68[1])}<br>
                 95%: <span class="mono">${num(a.band95[0])}–${num(a.band95[1])}</span>
                 (${asPct(a.band95[0])} to ${asPct(a.band95[1])})`, "", true)}
+        ${card("Direction", `<span class="${sideTone}">${side}</span>`,
+               `${pct(a.pUp)} up vs ${pct(1 - a.pUp)} down · base rate ${pct(a.baseRate)}<br>${
+                 noEdge ? "<b>effectively a coin flip</b> — no measurable edge"
+                        : esc(a.conviction) + " confidence"}`,
+               `<div class="gauge"><i style="width:${(a.pUp * 100).toFixed(1)}%"></i></div>`)}
+        ${card("Edge vs cost",
+               `<span class="${haveCost ? (clears ? "up" : "flat") : ""}">${
+                 a.expMovePct >= 0 ? "+" : ""}${a.expMovePct.toFixed(2)}%</span>`,
+               haveCost
+                 ? `round trip ≈${costPct.toFixed(2)}% · midpoint
+                    <span class="mono">${num(target)}</span><br>${
+                      clears ? `<b>clears it</b> — ${esc(ratio)}`
+                             : `<b>does not clear it</b> — ${esc(ratio)}`}`
+                 : `midpoint <span class="mono">${num(target)}</span><br>${
+                     state.symKind === "index"
+                       ? "an index is not directly tradable, so no cost is claimed"
+                       : "set costRoundTripPct in config.js to compare against cost"}`)}
       </div>
 
       <h2>Price, moving averages and levels</h2>
