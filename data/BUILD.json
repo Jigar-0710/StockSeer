@@ -1,10 +1,10 @@
 {
- "newest": "2026-12-29",
- "built": "2026-12-29T21:02+00:00",
- "symbols": 3681,
- "atNewest": 3400,
- "rejected": 151,
- "listedNoHistory": 52,
+ "newest": "2026-12-30",
+ "built": "2026-12-30T23:52+00:00",
+ "symbols": 3674,
+ "atNewest": 3398,
+ "rejected": 158,
+ "listedNoHistory": 58,
  "holidays": [
   "2026-12-25",
   "2027-01-26",
@@ -29,18 +29,18 @@
  ],
  "holidaysThrough": "2027-12-31",
  "kinds": {
-  "equity": 2633,
-  "sme": 539,
+  "equity": 2632,
+  "sme": 533,
   "etf": 359,
   "index": 150
  },
  "stats": {
-  "analysed": 3681,
-  "validated": 2869,
-  "tooShort": 812,
-  "meanAuc": 0.5165,
-  "meanBars": 1376,
-  "significant": 1013,
+  "analysed": 3674,
+  "validated": 2867,
+  "tooShort": 807,
+  "meanAuc": 0.5166,
+  "meanBars": 1377,
+  "significant": 1017,
   "expectedByChance": 287
  }
 }
