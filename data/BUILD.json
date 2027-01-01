@@ -1,10 +1,10 @@
 {
- "newest": "2026-12-31",
- "built": "2026-12-31T20:44+00:00",
+ "newest": "2027-01-01",
+ "built": "2027-01-01T21:05+00:00",
  "symbols": 3666,
- "atNewest": 3388,
+ "atNewest": 3372,
  "rejected": 166,
- "listedNoHistory": 58,
+ "listedNoHistory": 57,
  "holidays": [
   "2026-12-25",
   "2027-01-26",
@@ -36,11 +36,11 @@
  },
  "stats": {
   "analysed": 3666,
-  "validated": 2866,
-  "tooShort": 800,
-  "meanAuc": 0.5165,
-  "meanBars": 1378,
-  "significant": 1012,
+  "validated": 2868,
+  "tooShort": 798,
+  "meanAuc": 0.5164,
+  "meanBars": 1377,
+  "significant": 1010,
   "expectedByChance": 287
  }
 }
